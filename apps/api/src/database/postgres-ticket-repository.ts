@@ -4,6 +4,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   notifications,
   replyEndorsements,
+  ticketAttachments,
   ticketReplies,
   ticketReplyVotes,
   ticketVotes,
@@ -11,6 +12,7 @@ import {
   users
 } from "./schema.js";
 import {
+  canOwnerCompleteTicket,
   canTechnicianChangeStatus,
   type ReplyKind,
   type TicketPriority,
@@ -18,24 +20,27 @@ import {
 } from "../tickets/ticket-contract.js";
 import type {
   AssignmentResult,
-  VoteValue,
-  SetReplyVoteResult,
-  SetTicketVoteResult,
-  VoteState,
+  AttachmentRecord,
+  CompleteTicketResult,
   CreateTicketInput,
   EndorseReplyRecordInput,
   EndorseResult,
   EndorsementRecord,
-  ReplyCreationResult,
-  TicketCreator,
-  ReplyRecord,
+  NewAttachmentRecord,
   PriorityUpdateResult,
+  ReplyRecord,
+  ReplyCreationResult,
+  SetReplyVoteResult,
+  SetTicketVoteResult,
   StatusUpdateResult,
+  TicketCreator,
   TicketRecord,
   TicketRepository,
   TicketSort,
   TicketViewer,
   UpdateReplyStatusResult,
+  VoteState,
+  VoteValue,
   WithdrawResult
 } from "../tickets/ticket-repository.js";
 import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
@@ -48,30 +53,42 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async create(
     input: CreateTicketInput,
-    creator: TicketCreator | null = null
+    creator: TicketCreator | null = null,
+    attachments: NewAttachmentRecord[] = []
   ): Promise<TicketRecord> {
-    const [ticket] = await this.database
-      .insert(tickets)
-      .values({
-        title: input.title,
-        description: input.description,
-        setup: input.setup,
-        additionalInformation: input.additionalInformation,
-        visibility: input.visibility ?? "PUBLIC",
-        creatorUserId: creator?.id,
-        isAnonymous: input.postAnonymously ?? false,
-        priority: input.priority ?? "MEDIUM"
-      })
-      .returning();
+    return this.database.transaction(async (transaction) => {
+      const [ticket] = await transaction
+        .insert(tickets)
+        .values({
+          title: input.title,
+          description: input.description,
+          setup: input.setup,
+          additionalInformation: input.additionalInformation,
+          visibility: input.visibility ?? "PUBLIC",
+          creatorUserId: creator?.id,
+          isAnonymous: input.postAnonymously ?? false,
+          priority: input.priority ?? "MEDIUM"
+        })
+        .returning();
 
-    if (!ticket) {
-      throw new Error("Ticket insert did not return a row");
-    }
+      if (!ticket) {
+        throw new Error("Ticket insert did not return a row");
+      }
 
-    return {
-      ...ticket,
-      createdByName: input.postAnonymously ? null : (creator?.name ?? null)
-    };
+      if (attachments.length > 0) {
+        await transaction.insert(ticketAttachments).values(
+          attachments.map((attachment) => ({
+            ...attachment,
+            ticketId: ticket.id
+          }))
+        );
+      }
+
+      return {
+        ...ticket,
+        createdByName: input.postAnonymously ? null : (creator?.name ?? null)
+      };
+    });
   }
 
   async listRecent(
@@ -121,6 +138,24 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async findById(id: string): Promise<TicketRecord | null> {
     return findTicket(this.database, id);
+  }
+
+  async listAttachments(ticketId: string): Promise<AttachmentRecord[]> {
+    return this.database
+      .select()
+      .from(ticketAttachments)
+      .where(eq(ticketAttachments.ticketId, ticketId))
+      .orderBy(asc(ticketAttachments.createdAt), asc(ticketAttachments.id));
+  }
+
+  async findAttachment(ticketId: string, attachmentId: string): Promise<AttachmentRecord | null> {
+    const [attachment] = await this.database
+      .select()
+      .from(ticketAttachments)
+      .where(and(eq(ticketAttachments.ticketId, ticketId), eq(ticketAttachments.id, attachmentId)))
+      .limit(1);
+
+    return attachment ?? null;
   }
 
   async createReply(
@@ -387,6 +422,43 @@ export class PostgresTicketRepository implements TicketRepository {
     }
 
     return { type: "updated", ticket: updatedTicket };
+  }
+
+  async completeTicket(ticketId: string, ownerUserId: string): Promise<CompleteTicketResult> {
+    return this.database.transaction(async (transaction) => {
+      // Lock the row so a concurrent status change cannot race the RESOLVED check.
+      const [existing] = await transaction
+        .select({ status: tickets.status, creatorUserId: tickets.creatorUserId })
+        .from(tickets)
+        .where(eq(tickets.id, ticketId))
+        .for("update")
+        .limit(1);
+
+      if (!existing) {
+        return { type: "ticket-not-found" };
+      }
+      if (existing.creatorUserId === null || existing.creatorUserId !== ownerUserId) {
+        return { type: "not-owner" };
+      }
+
+      let type: "updated" | "unchanged" = "unchanged";
+      if (existing.status !== "COMPLETED") {
+        if (!canOwnerCompleteTicket(existing.status)) {
+          return { type: "invalid-transition" };
+        }
+        await transaction
+          .update(tickets)
+          .set({ status: "COMPLETED", updatedAt: new Date() })
+          .where(eq(tickets.id, ticketId));
+        type = "updated";
+      }
+
+      const ticket = await findTicket(transaction, ticketId);
+      if (!ticket) {
+        throw new Error("Ticket completion could not be read");
+      }
+      return { type, ticket };
+    });
   }
 
   async updateStatus(

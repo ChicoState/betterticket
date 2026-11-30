@@ -8,6 +8,7 @@ import {
   notifications,
   replyEndorsements,
   sessions,
+  ticketAttachments,
   ticketReplies,
   ticketReplyVotes,
   ticketVotes,
@@ -26,6 +27,7 @@ const actorId = "8d98734d-647b-4ae5-a9a3-59eb30c160a6";
 
 describe("PostgresTicketRepository", () => {
   beforeEach(async () => {
+    await database.delete(ticketAttachments);
     await database.delete(ticketReplies);
     await database.delete(tickets);
     await database.delete(sessions);
@@ -62,6 +64,69 @@ describe("PostgresTicketRepository", () => {
     expect(created.createdAt).toBeInstanceOf(Date);
     expect(created.updatedAt).toBeInstanceOf(Date);
     expect(created.replyStatus).toBe("OPEN");
+  });
+
+  it("creates attachment metadata with its ticket and retrieves it only by matching IDs", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const attachmentId = "18b3475e-d17a-4bb0-8c7b-f287a4d79130";
+    const created = await repository.create(
+      { title: "Screenshot attached", description: "Description", setup: "Setup" },
+      null,
+      [
+        {
+          id: attachmentId,
+          objectKey: "attachments/random-object-key",
+          fileName: "screenshot.png",
+          contentType: "image/png",
+          sizeBytes: 1234
+        }
+      ]
+    );
+
+    await expect(repository.listAttachments(created.id)).resolves.toMatchObject([
+      {
+        id: attachmentId,
+        ticketId: created.id,
+        objectKey: "attachments/random-object-key",
+        fileName: "screenshot.png",
+        contentType: "image/png",
+        sizeBytes: 1234
+      }
+    ]);
+    await expect(repository.findAttachment(created.id, attachmentId)).resolves.toMatchObject({
+      id: attachmentId,
+      ticketId: created.id
+    });
+    await expect(
+      repository.findAttachment("00000000-0000-4000-8000-000000000000", attachmentId)
+    ).resolves.toBeNull();
+  });
+
+  it("rolls back ticket creation when attachment metadata cannot be inserted", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const attachment = {
+      id: "18b3475e-d17a-4bb0-8c7b-f287a4d79130",
+      objectKey: "attachments/duplicate-object-key",
+      fileName: "first.png",
+      contentType: "image/png",
+      sizeBytes: 1234
+    };
+    await repository.create(
+      { title: "First ticket", description: "Description", setup: "Setup" },
+      null,
+      [attachment]
+    );
+
+    await expect(
+      repository.create(
+        { title: "Rolled back ticket", description: "Description", setup: "Setup" },
+        null,
+        [{ ...attachment, id: "2f5bd8f2-e239-44bb-a8ba-c245ac41917d" }]
+      )
+    ).rejects.toThrow();
+
+    const storedTickets = await database.select().from(tickets).orderBy(asc(tickets.title));
+    expect(storedTickets.map((ticket) => ticket.title)).toEqual(["First ticket"]);
   });
 
   it("lists the most recently created tickets first up to the limit", async () => {
@@ -396,8 +461,20 @@ describe("PostgresTicketRepository", () => {
         priority: "MEDIUM",
         visibility: "PRIVATE"
       },
-      owner!
+      owner!,
+      [
+        {
+          id: "18b3475e-d17a-4bb0-8c7b-f287a4d79130",
+          objectKey: "attachments/priority-preservation",
+          fileName: "screenshot.png",
+          contentType: "image/png",
+          sizeBytes: 1234
+        }
+      ]
     );
+    const attachmentsBefore = await repository.listAttachments(created.id);
+    await repository.setTicketVote(created.id, owner!.id, 1);
+    const voteBefore = await repository.getTicketVote(created.id, owner!.id);
     const initialUpdatedAt = new Date("2026-09-01T12:00:00.000Z");
     await database
       .update(tickets)
@@ -426,6 +503,8 @@ describe("PostgresTicketRepository", () => {
       createdByName: "Uma User",
       additionalInformation: "Keep this text"
     });
+    expect(await repository.listAttachments(created.id)).toEqual(attachmentsBefore);
+    expect(await repository.getTicketVote(created.id, owner!.id)).toEqual(voteBefore);
     expect(stored?.updatedAt.getTime()).toBeGreaterThan(initialUpdatedAt.getTime());
   });
 
@@ -625,6 +704,62 @@ describe("PostgresTicketRepository", () => {
     expect(acceptedReply).toMatchObject({
       type: "created",
       reply: { kind: "SOLUTION", endorsements: [] }
+    });
+  });
+
+  it("lets only the stored owner confirm a resolved ticket as completed", async () => {
+    const [owner, other] = await database
+      .insert(users)
+      .values([
+        { name: "Uma User", username: "uma", passwordHash: "not-used", role: "USER" },
+        { name: "Oliver Other", username: "oliver", passwordHash: "not-used", role: "USER" }
+      ])
+      .returning();
+    const repository = new PostgresTicketRepository(database);
+    const ticket = await repository.create(
+      { title: "Title", description: "Description", setup: "Setup" },
+      owner!
+    );
+    const anonymous = await repository.create({
+      title: "Anonymous",
+      description: "Description",
+      setup: "Setup"
+    });
+
+    expect(await repository.completeTicket(ticket.id, owner!.id)).toEqual({
+      type: "invalid-transition"
+    });
+
+    const resolvedAt = new Date("2026-09-01T12:00:00.000Z");
+    await database
+      .update(tickets)
+      .set({ status: "RESOLVED", updatedAt: resolvedAt })
+      .where(eq(tickets.id, ticket.id));
+
+    expect(await repository.completeTicket(ticket.id, other!.id)).toEqual({ type: "not-owner" });
+    expect(await repository.completeTicket(anonymous.id, owner!.id)).toEqual({
+      type: "not-owner"
+    });
+    expect(
+      await repository.completeTicket("00000000-0000-4000-8000-000000000000", owner!.id)
+    ).toEqual({ type: "ticket-not-found" });
+
+    const completed = await repository.completeTicket(ticket.id, owner!.id);
+    expect(completed).toMatchObject({
+      type: "updated",
+      ticket: { status: "COMPLETED", replyStatus: "OPEN" }
+    });
+    if (completed.type !== "updated") {
+      throw new Error("Expected the ticket to be completed");
+    }
+    expect(completed.ticket.updatedAt.getTime()).toBeGreaterThan(resolvedAt.getTime());
+
+    expect(await repository.completeTicket(ticket.id, owner!.id)).toMatchObject({
+      type: "unchanged",
+      ticket: { status: "COMPLETED", updatedAt: completed.ticket.updatedAt }
+    });
+    expect(await repository.updateStatus(ticket.id, "RESOLVED", actorId)).toEqual({
+      type: "invalid-transition"
     });
   });
 

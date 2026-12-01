@@ -16,6 +16,11 @@ import type { SettingsRepository } from "./settings/settings-repository.js";
 import { settingsRoutes } from "./settings/settings-route.js";
 import { ticketRoutes } from "./tickets/ticket-route.js";
 import type { TicketRepository } from "./tickets/ticket-repository.js";
+import {
+  unavailableTicketUpdateRepository,
+  type TicketUpdateRepository
+} from "./updates/ticket-update-repository.js";
+import { ticketUpdateRoutes } from "./updates/ticket-update-route.js";
 
 interface BuildAppOptions {
   authRepository: AuthRepository;
@@ -23,6 +28,7 @@ interface BuildAppOptions {
   notificationRepository: NotificationRepository;
   settingsRepository: SettingsRepository;
   attachmentStorage?: AttachmentStorage;
+  updateRepository?: TicketUpdateRepository;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -32,6 +38,7 @@ export function buildApp({
   notificationRepository,
   settingsRepository,
   attachmentStorage = unavailableAttachmentStorage,
+  updateRepository = unavailableTicketUpdateRepository,
   logger = true
 }: BuildAppOptions) {
   const app = Fastify({
@@ -103,6 +110,7 @@ export function buildApp({
   void app.register(authRoutes, { authRepository });
   void app.register(ticketRoutes, { authRepository, ticketRepository, attachmentStorage });
   void app.register(notificationRoutes, { authRepository, notificationRepository });
+  void app.register(ticketUpdateRoutes, { authRepository, updateRepository });
   void app.register(settingsRoutes, { authRepository, settingsRepository });
 
   return app;

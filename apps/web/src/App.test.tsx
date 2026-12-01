@@ -88,7 +88,9 @@ describe("App", () => {
                   }
                 : path === "/api/notifications"
                   ? { notifications: [], unreadCount: 2 }
-                  : { tickets: [] }
+                  : path === "/api/ticket-updates?limit=20"
+                    ? { tickets: [], nextCursor: null }
+                    : { tickets: [] }
             ),
             { status: 200, headers: { "content-type": "application/json" } }
           )
@@ -101,6 +103,14 @@ describe("App", () => {
       await screen.findByRole("button", { name: "Notifications: 2 unread" })
     ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/api/notifications");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "My ticket updates" })
+    ).toBeInTheDocument();
+    const updateHeading = screen.getByRole("heading", { level: 2, name: "My ticket updates" });
+    const queueHeading = screen.getByRole("heading", { level: 1, name: "Submitted tickets" });
+    expect(
+      updateHeading.compareDocumentPosition(queueHeading) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it("does not show notifications to anonymous visitors", async () => {
@@ -110,6 +120,7 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Account: Anonymous" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Notifications/ })).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith("/api/notifications");
+    expect(fetch).not.toHaveBeenCalledWith("/api/ticket-updates?limit=20");
   });
 
   it("shows notification settings to signed-in visitors at /settings", async () => {

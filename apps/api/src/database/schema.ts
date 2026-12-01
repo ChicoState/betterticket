@@ -6,6 +6,7 @@ import {
   index,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -137,6 +138,20 @@ export const notifications = pgTable(
     readAt: timestamp("read_at", { withTimezone: true })
   },
   (table) => [index("notifications_user_id_created_at_idx").on(table.userId, table.createdAt)]
+);
+
+export const ticketUpdateReads = pgTable(
+  "ticket_update_reads",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    seenThrough: timestamp("seen_through", { withTimezone: true }).notNull()
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.ticketId] })]
 );
 
 export const notificationSettings = pgTable("notification_settings", {

@@ -60,6 +60,7 @@ export interface Ticket {
   visibility: TicketVisibility;
   canReply: boolean;
   assignedTechnicianId: string | null;
+  assignedTechnicianName: string | null;
   createdByName: string | null;
   createdAt: string;
   updatedAt: string;
@@ -123,6 +124,7 @@ export const ticketResponseSchema = {
     "visibility",
     "canReply",
     "assignedTechnicianId",
+    "assignedTechnicianName",
     "createdByName",
     "createdAt",
     "updatedAt"
@@ -140,6 +142,7 @@ export const ticketResponseSchema = {
     visibility: { type: "string", enum: ticketVisibilities },
     canReply: { type: "boolean" },
     assignedTechnicianId: { type: ["string", "null"], format: "uuid" },
+    assignedTechnicianName: { type: ["string", "null"] },
     createdByName: { type: ["string", "null"] },
     createdAt: { type: "string", format: "date-time" },
     updatedAt: { type: "string", format: "date-time" }

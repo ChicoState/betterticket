@@ -95,6 +95,9 @@ function toTicket(ticket: TicketRecord, viewer: TicketViewer | null): Ticket {
     visibility: ticket.visibility,
     canReply: canAccessTicket(ticket, viewer) && ticket.replyStatus !== "CLOSED",
     assignedTechnicianId: ticket.assignedTechnicianId,
+    assignedTechnicianName: ticket.assignedTechnicianId
+      ? (ticket.assignedTechnicianName ?? null)
+      : null,
     createdByName: ticket.createdByName,
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString()

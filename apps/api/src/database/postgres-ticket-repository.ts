@@ -13,7 +13,7 @@ import {
   type SQL
 } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 import {
   notifications,
@@ -60,6 +60,16 @@ import type {
 } from "../tickets/ticket-repository.js";
 import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
 
+/** A second join on users, for the name of the ticket's assigned technician. */
+const assignedTechnicians = alias(users, "assigned_technician");
+
+/** Every ticket column plus the creator's and assigned technician's names. */
+const ticketWithNamesColumns = {
+  ...getTableColumns(tickets),
+  creatorName: users.name,
+  assignedTechnicianName: assignedTechnicians.name
+};
+
 type Executor = Pick<NodePgDatabase, "select" | "insert" | "update" | "delete">;
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 
@@ -101,7 +111,8 @@ export class PostgresTicketRepository implements TicketRepository {
 
       return {
         ...ticket,
-        createdByName: input.postAnonymously ? null : (creator?.name ?? null)
+        createdByName: input.postAnonymously ? null : (creator?.name ?? null),
+        assignedTechnicianName: null
       };
     });
   }
@@ -162,9 +173,10 @@ export class PostgresTicketRepository implements TicketRepository {
         ? [relevance, ...newestFirst]
         : [relevance, ...sortOrder];
     const results = await this.database
-      .select({ ...getTableColumns(tickets), creatorName: users.name })
+      .select(ticketWithNamesColumns)
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
+      .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
       .where(and(visibilityFilter, searchFilter))
       .orderBy(...orderBy)
       .limit(limit);
@@ -174,9 +186,10 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async listByCreator(creatorUserId: string, limit: number): Promise<TicketRecord[]> {
     const results = await this.database
-      .select({ ...getTableColumns(tickets), creatorName: users.name })
+      .select(ticketWithNamesColumns)
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
+      .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
       .where(eq(tickets.creatorUserId, creatorUserId))
       .orderBy(desc(tickets.createdAt), desc(tickets.id))
       .limit(limit);
@@ -658,9 +671,10 @@ function escapeLikePattern(term: string): string {
 
 async function findTicket(executor: Executor, id: string): Promise<TicketRecord | null> {
   const [ticket] = await executor
-    .select({ ...getTableColumns(tickets), creatorName: users.name })
+    .select(ticketWithNamesColumns)
     .from(tickets)
     .leftJoin(users, eq(tickets.creatorUserId, users.id))
+    .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
     .where(eq(tickets.id, id))
     .limit(1);
 
@@ -744,7 +758,10 @@ async function withEndorsements(
 }
 
 function toTicketRecord(
-  ticket: typeof tickets.$inferSelect & { creatorName: string | null }
+  ticket: typeof tickets.$inferSelect & {
+    creatorName: string | null;
+    assignedTechnicianName: string | null;
+  }
 ): TicketRecord {
   const { creatorName, ...ticketRecord } = ticket;
 

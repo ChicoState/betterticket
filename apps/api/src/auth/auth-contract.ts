@@ -18,6 +18,36 @@ export interface AuthenticatedUser {
   role: UserRole;
 }
 
+/** The only account details shared with other technicians when choosing an assignee. */
+export interface TechnicianSummary {
+  id: string;
+  name: string;
+}
+
+export interface TechnicianList {
+  technicians: TechnicianSummary[];
+}
+
+export const technicianListResponseSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["technicians"],
+  properties: {
+    technicians: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "name"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          name: { type: "string" }
+        }
+      }
+    }
+  }
+} as const;
+
 export interface LoginInput {
   username: string;
   password: string;

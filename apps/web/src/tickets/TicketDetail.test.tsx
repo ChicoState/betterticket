@@ -30,6 +30,9 @@ function jsonResponse(body: unknown, status = 200) {
 
 function ticketFetch(ticketBody: unknown) {
   return vi.fn((url: string) => {
+    if (url === "/api/technicians") {
+      return Promise.resolve(jsonResponse({ technicians: [] }));
+    }
     if (url.endsWith("/vote")) {
       return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
     }
@@ -321,6 +324,7 @@ describe("TicketDetail", () => {
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
       if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url === "/api/technicians") return Promise.resolve(jsonResponse({ technicians: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") {
         return Promise.resolve(
           jsonResponse({
@@ -365,6 +369,7 @@ describe("TicketDetail", () => {
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
       if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url === "/api/technicians") return Promise.resolve(jsonResponse({ technicians: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") return update;
       return Promise.resolve(jsonResponse(ticket));
     });
@@ -398,6 +403,7 @@ describe("TicketDetail", () => {
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
       if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url === "/api/technicians") return Promise.resolve(jsonResponse({ technicians: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") {
         return Promise.resolve(
           jsonResponse({ error: { code: "INTERNAL_ERROR", message: "Request failed" } }, 500)
@@ -550,6 +556,9 @@ describe("TicketDetail", () => {
 
   it("shows an accessible error when the status update is rejected", async () => {
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/technicians") {
+        return Promise.resolve(jsonResponse({ technicians: [] }));
+      }
       if (url.endsWith("/vote"))
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) {
@@ -579,6 +588,43 @@ describe("TicketDetail", () => {
       "That status update is no longer valid. Refresh the ticket and try again."
     );
     expect(screen.getByRole("button", { name: "Move to Under review" })).toBeEnabled();
+  });
+
+  it("shows the assignee and updates the ticket after a technician reassigns it", async () => {
+    const ana = { id: "8d98734d-647b-4ae5-a9a3-59eb30c160a6", name: "Ana Analyst" };
+    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        jsonResponse(
+          url === "/api/technicians"
+            ? { technicians: [ana] }
+            : url.endsWith("/vote")
+              ? { upvotes: 0, downvotes: 0, userVote: null }
+              : url.endsWith("/replies")
+                ? { replies: [] }
+                : init?.method === "PATCH"
+                  ? {
+                      ...ticket,
+                      assignedTechnicianId: ana.id,
+                      assignedTechnicianName: ana.name,
+                      updatedAt: "2026-09-30T10:15:00.000Z"
+                    }
+                  : { ...ticket, assignedTechnicianId: null, assignedTechnicianName: null }
+        )
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+
+    const select = await screen.findByRole("combobox", { name: "Assigned to" });
+    await screen.findByRole("option", { name: "Ana Analyst" });
+    fireEvent.change(select, { target: { value: ana.id } });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Assigned to Ana Analyst.");
+    expect(select).toHaveValue(ana.id);
+    expect(document.querySelectorAll("time")[1]).toHaveAttribute(
+      "datetime",
+      "2026-09-30T10:15:00.000Z"
+    );
   });
 
   it("shows the last updated timestamp", async () => {

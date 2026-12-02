@@ -138,6 +138,8 @@ The command requests a name, username, password, and either the `USER` or `TECHN
 
 `POST /api/sessions` logs a user in and sets an HttpOnly session cookie; `DELETE /api/sessions/current` logs the user out. An authenticated technician can call `PATCH /api/tickets/:ticketId/assignment` with `{"assignedTechnicianId":"<technician UUID>"}` to assign or reassign a ticket, or with `{"assignedTechnicianId":null}` to unassign it. The selected user must also be a technician, and assignment never changes ticket status.
 
+In the web app, every ticket shows who it is assigned to, both in the list and on its detail page. A signed-in technician can change the assignee from the ticket detail page, either by choosing any IT team member or with "Assign to me". The page gets the list of technicians from `GET /api/technicians`, which only technicians can call and which returns just each technician's id and name. Ticket responses include `assignedTechnicianName`. See [the assignment UI spec](docs/specs/ticket-assignment-ui.md) and [ADR-020](docs/decisions/020-ticket-assignment-ui.md).
+
 See [the technician-assignment spec](docs/specs/technician-assignment.md) and [ADR-003](docs/decisions/003-session-authentication-and-technician-assignment.md) for the complete MVP scope and security decisions.
 
 ## Example data

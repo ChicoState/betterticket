@@ -1,4 +1,10 @@
-import type { AuthenticatedUser, CreateUserInput, LoginInput, UserRole } from "./auth-contract.js";
+import type {
+  AuthenticatedUser,
+  CreateUserInput,
+  LoginInput,
+  TechnicianSummary,
+  UserRole
+} from "./auth-contract.js";
 
 export interface CreatedSession {
   token: string;
@@ -11,4 +17,6 @@ export interface AuthRepository {
   deleteSession(token: string): Promise<void>;
   createUser(input: CreateUserInput): Promise<AuthenticatedUser | null>;
   setUserRole(username: string, role: UserRole): Promise<AuthenticatedUser | null>;
+  /** Lists every technician by name, then id. */
+  listTechnicians(): Promise<TechnicianSummary[]>;
 }

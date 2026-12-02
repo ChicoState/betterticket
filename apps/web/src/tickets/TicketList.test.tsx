@@ -17,6 +17,8 @@ const tickets = [
     priority: "HIGH",
     visibility: "AUTHENTICATED",
     canReply: true,
+    assignedTechnicianId: "8d98734d-647b-4ae5-a9a3-59eb30c160a6",
+    assignedTechnicianName: "Ana Analyst",
     createdByName: "Terry Technician",
     createdAt: "2026-09-29T09:30:00.000Z",
     updatedAt: "2026-09-29T09:30:00.000Z"
@@ -77,6 +79,8 @@ describe("TicketList", () => {
     expect(within(printer).getByText("Jobs stay queued.")).toBeInTheDocument();
     expect(within(printer).getByText(/Created by Terry Technician/)).toBeInTheDocument();
     expect(within(laptop).getByText(/Created by Anonymous/)).toBeInTheDocument();
+    expect(within(printer).getByText(/Assigned to Ana Analyst/)).toBeInTheDocument();
+    expect(within(laptop).getByText(/Unassigned/)).toBeInTheDocument();
     expect(printer.querySelector("time")).toHaveAttribute("datetime", "2026-09-29T09:30:00.000Z");
     expect(within(printer).getByRole("link", { name: "Printer is offline" })).toHaveAttribute(
       "href",

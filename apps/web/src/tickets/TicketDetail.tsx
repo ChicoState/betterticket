@@ -23,6 +23,7 @@ import {
   getProgressStageState,
   ticketProgress
 } from "./ticket-format.js";
+import { TicketAssignment } from "./TicketAssignment.js";
 import { TicketReplies } from "./TicketReplies.js";
 import { TicketAttachments } from "./TicketAttachments.js";
 import { TicketVote } from "./TicketVote.js";
@@ -306,6 +307,11 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
           {ticket.createdByName ?? "Anonymous"} · <span>Last updated</span>{" "}
           <time dateTime={ticket.updatedAt}>{formatCreatedAt(ticket.updatedAt)}</time>
         </p>
+        <TicketAssignment
+          ticket={ticket}
+          currentUser={currentUser}
+          onAssigned={(updatedTicket) => setLoad({ type: "loaded", ticket: updatedTicket })}
+        />
         <section className="ticket-progress" aria-labelledby="ticket-progress-title">
           <div className="ticket-progress-heading">
             <h2 id="ticket-progress-title">Ticket progress</h2>

@@ -227,7 +227,10 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
                 <p className="ticket-meta">
                   Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
                   <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time> ·
-                  Created by {ticket.createdByName ?? "Anonymous"}
+                  Created by {ticket.createdByName ?? "Anonymous"} ·{" "}
+                  {ticket.assignedTechnicianId
+                    ? `Assigned to ${ticket.assignedTechnicianName ?? "an IT team member"}`
+                    : "Unassigned"}
                 </p>
 
                 <p className="ticket-text ticket-excerpt">{ticket.description}</p>

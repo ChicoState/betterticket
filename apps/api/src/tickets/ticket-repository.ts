@@ -24,6 +24,8 @@ export interface TicketRecord {
   visibility: TicketVisibility;
   creatorUserId: string | null;
   assignedTechnicianId: string | null;
+  /** The assigned technician's name; omitted means unassigned. */
+  assignedTechnicianName?: string | null;
   createdByName: string | null;
   createdAt: Date;
   updatedAt: Date;

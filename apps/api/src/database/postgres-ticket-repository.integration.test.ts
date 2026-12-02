@@ -1112,20 +1112,39 @@ describe("PostgresTicketRepository", () => {
 
     const assigned = await repository.assignTechnician(created.id, firstTechnician!.id);
     const reassigned = await repository.assignTechnician(created.id, secondTechnician!.id);
+    const reassignedReads = [
+      await repository.findById(created.id),
+      ...(await repository.listRecent(10))
+    ];
     const unassigned = await repository.assignTechnician(created.id, null);
 
+    expect(created.assignedTechnicianName).toBeNull();
     expect(assigned).toMatchObject({
       type: "updated",
-      ticket: { assignedTechnicianId: firstTechnician!.id, status: "OPEN" }
+      ticket: {
+        assignedTechnicianId: firstTechnician!.id,
+        assignedTechnicianName: "First Technician",
+        status: "OPEN"
+      }
     });
     expect(reassigned).toMatchObject({
       type: "updated",
-      ticket: { assignedTechnicianId: secondTechnician!.id, status: "OPEN" }
+      ticket: {
+        assignedTechnicianId: secondTechnician!.id,
+        assignedTechnicianName: "Second Technician",
+        createdByName: "First Technician",
+        status: "OPEN"
+      }
     });
+    expect(reassignedReads).toEqual([
+      expect.objectContaining({ id: created.id, assignedTechnicianName: "Second Technician" }),
+      expect.objectContaining({ id: created.id, assignedTechnicianName: "Second Technician" })
+    ]);
     expect(unassigned).toMatchObject({
       type: "updated",
       ticket: {
         assignedTechnicianId: null,
+        assignedTechnicianName: null,
         createdByName: "First Technician",
         status: "OPEN"
       }

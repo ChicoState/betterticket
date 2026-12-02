@@ -138,6 +138,7 @@ export interface TicketRepository {
     sort?: TicketSort,
     search?: TicketSearch
   ): Promise<TicketRecord[]>;
+  listByCreator?(creatorUserId: string, limit: number): Promise<TicketRecord[]>;
   findById(id: string): Promise<TicketRecord | null>;
   /** Present on repositories used by the attachment routes; optional for focused legacy test fakes. */
   listAttachments?(ticketId: string): Promise<AttachmentRecord[]>;

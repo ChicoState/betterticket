@@ -169,6 +169,18 @@ export class PostgresTicketRepository implements TicketRepository {
     return results.map(toTicketRecord);
   }
 
+  async listByCreator(creatorUserId: string, limit: number): Promise<TicketRecord[]> {
+    const results = await this.database
+      .select({ ...getTableColumns(tickets), creatorName: users.name })
+      .from(tickets)
+      .leftJoin(users, eq(tickets.creatorUserId, users.id))
+      .where(eq(tickets.creatorUserId, creatorUserId))
+      .orderBy(desc(tickets.createdAt), desc(tickets.id))
+      .limit(limit);
+
+    return results.map(toTicketRecord);
+  }
+
   /**
    * Builds the condition and relevance score for one search term. A term matches when it appears
    * in the ticket's own text or in any of its replies. Punctuation is ignored on both sides, so

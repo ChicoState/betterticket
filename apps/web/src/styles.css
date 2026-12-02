@@ -460,6 +460,222 @@ main {
   padding-top: clamp(2rem, 6vw, 4rem);
 }
 
+.ticket-updates {
+  margin-bottom: clamp(2.5rem, 6vw, 4rem);
+  border: 1px solid #b7c9d5;
+  background: #f8fbfb;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.ticket-updates-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  margin-bottom: 1.25rem;
+}
+
+.ticket-updates-heading h2,
+.ticket-updates-heading p {
+  margin: 0;
+}
+
+.ticket-updates-heading h2 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.025em;
+}
+
+.ticket-updates-heading > p {
+  max-width: 24rem;
+  color: #53616a;
+}
+
+.ticket-update-list,
+.ticket-update-solutions {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-update-card {
+  border: 1px solid #d6dcda;
+  border-left: 0.25rem solid #9aa6aa;
+  background: #ffffff;
+  padding: 1rem;
+}
+
+.ticket-update-card.has-updates {
+  border-left-color: #0b5967;
+}
+
+.ticket-update-card-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ticket-update-card h3,
+.ticket-update-card h4,
+.ticket-update-card p {
+  margin-top: 0;
+}
+
+.ticket-update-card h3 {
+  margin-bottom: 0.4rem;
+  font-size: 1.125rem;
+}
+
+.ticket-update-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: #0b5967;
+  padding: 0;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ticket-update-toggle:hover {
+  color: #074753;
+  text-decoration: underline;
+}
+
+.ticket-update-toggle:focus-visible {
+  border-radius: 0.15rem;
+  outline: 0.2rem solid #e9a23b;
+  outline-offset: 0.2rem;
+}
+
+.ticket-update-chevron {
+  display: grid;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.ticket-update-state,
+.ticket-update-indicators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ticket-update-state {
+  justify-content: end;
+}
+
+.ticket-update-indicators {
+  margin-top: 0.8rem;
+}
+
+.ticket-update-indicators span {
+  border-radius: 999px;
+  background: #e7f3f1;
+  color: #0b5967;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.ticket-update-caught-up,
+.ticket-updates-empty {
+  margin-bottom: 0;
+  color: #64727a;
+}
+
+.ticket-updates-empty {
+  border: 1px dashed #9aa6aa;
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.ticket-update-details {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid #d6dcda;
+  padding-top: 1rem;
+}
+
+.ticket-update-details section,
+.ticket-update-details section p,
+.ticket-update-details > p {
+  margin-bottom: 0;
+}
+
+.ticket-update-details h4 {
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ticket-update-solutions li {
+  border-left: 0.2rem solid #b7d5c3;
+  background: #f7f9f8;
+  padding: 0.75rem;
+}
+
+.ticket-update-solutions p {
+  white-space: pre-wrap;
+}
+
+.ticket-update-solutions time {
+  color: #64727a;
+  font-size: 0.8rem;
+}
+
+.ticket-update-details > a,
+.ticket-updates-more {
+  justify-self: start;
+  border: 1px solid #0b5967;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  color: #0b5967;
+  padding: 0.55rem 0.8rem;
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ticket-update-details > a:hover,
+.ticket-updates-more:hover:not(:disabled) {
+  background: #eef8f2;
+}
+
+.ticket-updates-more {
+  margin-top: 1rem;
+}
+
+.ticket-updates-pagination .inline-error {
+  margin: 1rem 0 0;
+  color: #7d281f;
+}
+
+.ticket-updates-more:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.ticket-update-details .inline-error {
+  margin: 0;
+  border-left: 0.2rem solid #a33c30;
+  background: #fff1ef;
+  color: #7d281f;
+  padding: 0.75rem;
+}
+
 .tickets-intro {
   display: flex;
   flex-wrap: wrap;
@@ -890,6 +1106,14 @@ main {
 }
 
 @media (max-width: 42rem) {
+  .ticket-update-card-header {
+    flex-direction: column;
+  }
+
+  .ticket-update-state {
+    justify-content: flex-start;
+  }
+
   .ticket-card-header {
     flex-direction: column;
   }

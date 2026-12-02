@@ -49,6 +49,7 @@ import {
   ticketListLimit,
   ticketListQuerySchema,
   ticketListResponseSchema,
+  ticketHistoryResponseSchema,
   ticketParamsSchema,
   ticketResponseSchema,
   updateTicketReplyStatusBodySchema,
@@ -65,6 +66,7 @@ import {
   type Ticket,
   type TicketAssignmentParams,
   type TicketList,
+  type TicketHistory,
   type TicketListQuery,
   type TicketParams,
   type UpdateTicketReplyStatusInput,
@@ -121,6 +123,7 @@ function toReply(reply: ReplyRecord, viewer: TicketViewer | null): Reply {
     ticketId: reply.ticketId,
     kind: reply.kind,
     body: reply.body,
+    createdByName: reply.createdByName,
     createdAt: reply.createdAt.toISOString(),
     upvotes: reply.upvotes,
     downvotes: reply.downvotes,
@@ -441,6 +444,34 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
     }
   );
 
+  app.get<{ Reply: TicketHistory | ApiError }>(
+    "/api/tickets/history",
+    {
+      schema: {
+        response: {
+          200: ticketHistoryResponseSchema,
+          401: apiErrorResponseSchema,
+          500: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request, reply) => {
+      const user = await currentUser(request, authRepository);
+      if (!user) {
+        return reply.status(401).send({
+          error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
+        });
+      }
+      if (!ticketRepository.listByCreator) {
+        throw new Error("Ticket history repository is not configured");
+      }
+
+      reply.header("cache-control", "private, no-store");
+      const tickets = await ticketRepository.listByCreator(user.id, ticketListLimit);
+      return { tickets: tickets.map((ticket) => toTicket(ticket, user)) };
+    }
+  );
+
   app.get<{ Params: TicketParams; Reply: Ticket | ApiError }>(
     "/api/tickets/:id",
     {
@@ -601,7 +632,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
       const result = await ticketRepository.createReply(
         ticket.id,
         request.body.body.trim(),
-        request.body.kind ?? "COMMENT"
+        request.body.kind ?? "COMMENT",
+        viewer ? { id: viewer.id, name: viewer.name } : null
       );
 
       if (result.type === "ticket-not-found") {

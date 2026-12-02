@@ -18,6 +18,11 @@ import type { SettingsRepository } from "./settings/settings-repository.js";
 import { settingsRoutes } from "./settings/settings-route.js";
 import { ticketRoutes } from "./tickets/ticket-route.js";
 import type { TicketRepository } from "./tickets/ticket-repository.js";
+import {
+  unavailableTicketUpdateRepository,
+  type TicketUpdateRepository
+} from "./updates/ticket-update-repository.js";
+import { ticketUpdateRoutes } from "./updates/ticket-update-route.js";
 
 interface BuildAppOptions {
   authRepository: AuthRepository;
@@ -27,6 +32,7 @@ interface BuildAppOptions {
   notificationRepository: NotificationRepository;
   settingsRepository: SettingsRepository;
   attachmentStorage?: AttachmentStorage;
+  updateRepository?: TicketUpdateRepository;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -38,6 +44,7 @@ export function buildApp({
   notificationRepository,
   settingsRepository,
   attachmentStorage = unavailableAttachmentStorage,
+  updateRepository = unavailableTicketUpdateRepository,
   logger = true
 }: BuildAppOptions) {
   const app = Fastify({
@@ -88,10 +95,13 @@ export function buildApp({
       });
     }
 
-    request.log.error(
-      { errorType: error instanceof Error ? error.name : "UnknownError" },
-      "request failed"
-    );
+    const errorDetails =
+      process.env.NODE_ENV === "production"
+        ? { errorType: error instanceof Error ? error.name : "UnknownError" }
+        : error instanceof Error
+          ? { errorName: error.name, errorMessage: error.message, errorStack: error.stack }
+          : { errorName: "UnknownError", errorMessage: String(error) };
+    request.log.error(errorDetails, "request failed");
     const isTicketRequest = request.routeOptions.url?.startsWith("/api/tickets") ?? false;
     return reply.status(500).send({
       error: {
@@ -115,6 +125,7 @@ export function buildApp({
     attachmentStorage
   });
   void app.register(notificationRoutes, { authRepository, notificationRepository });
+  void app.register(ticketUpdateRoutes, { authRepository, updateRepository });
   void app.register(settingsRoutes, { authRepository, settingsRepository });
 
   return app;

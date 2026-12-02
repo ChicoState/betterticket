@@ -1,6 +1,6 @@
 {
-  "id": "6dd159a0-729f-416f-bdf3-6ba982d03ea4",
-  "prevId": "c8cdc6c8-f43b-4406-af0c-2cedc6a08d74",
+  "id": "74d2ef17-3bab-4c35-8022-01533f7b4db1",
+  "prevId": "19a9ffc9-38d6-4477-baea-e3684b46cf11",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -822,6 +822,155 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.ticket_ai_analyses": {
+      "name": "ticket_ai_analyses",
+      "schema": "",
+      "columns": {
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "ai_analysis_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category": {
+          "name": "category",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "possible_causes": {
+          "name": "possible_causes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "troubleshooting_steps": {
+          "name": "troubleshooting_steps",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "possible_solutions": {
+          "name": "possible_solutions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "technician_assistance_reason": {
+          "name": "technician_assistance_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generated_at": {
+          "name": "generated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ticket_ai_analyses_ticket_id_tickets_id_fk": {
+          "name": "ticket_ai_analyses_ticket_id_tickets_id_fk",
+          "tableFrom": "ticket_ai_analyses",
+          "tableTo": "tickets",
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ticket_ai_feedback": {
+      "name": "ticket_ai_feedback",
+      "schema": "",
+      "columns": {
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "helped": {
+          "name": "helped",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ticket_ai_feedback_ticket_id_tickets_id_fk": {
+          "name": "ticket_ai_feedback_ticket_id_tickets_id_fk",
+          "tableFrom": "ticket_ai_feedback",
+          "tableTo": "tickets",
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ticket_ai_feedback_user_id_users_id_fk": {
+          "name": "ticket_ai_feedback_user_id_users_id_fk",
+          "tableFrom": "ticket_ai_feedback",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ticket_ai_feedback_ticket_user_unique": {
+          "name": "ticket_ai_feedback_ticket_user_unique",
+          "nullsNotDistinct": false,
+          "columns": ["ticket_id", "user_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -854,6 +1003,11 @@
       "name": "user_role",
       "schema": "public",
       "values": ["USER", "TECHNICIAN"]
+    },
+    "public.ai_analysis_status": {
+      "name": "ai_analysis_status",
+      "schema": "public",
+      "values": ["AVAILABLE", "UNAVAILABLE"]
     }
   },
   "schemas": {},

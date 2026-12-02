@@ -21,8 +21,8 @@ User stories:
 
 ## Assumptions
 
-1. Reply authorship is unchanged (ADR-004/005). Solutions and comments stay anonymous. Only the
-   endorsement is attributed, and its technician is taken from the server-side session.
+1. Signed-in solution and comment authors show their display name under ADR-017. Signed-out and
+   historical replies show `Anonymous`. Endorsement technicians remain session-attributed.
 2. Existing replies become `COMMENT`, because nobody posted them as proposed solutions. We will not
    guess a kind for old replies.
 3. A reply's kind is chosen when it is posted and cannot be changed later. Replies still cannot be
@@ -48,6 +48,7 @@ User stories:
   "ticketId": "cc04d84c-9aee-4d35-8af3-999d861aaed6",
   "kind": "SOLUTION",
   "body": "Reinstall the printer driver from the vendor site.",
+  "createdByName": "Uma User",
   "createdAt": "2026-10-28T18:00:00.000Z",
   "endorsements": [
     {
@@ -121,8 +122,9 @@ On `/tickets/:id`, the "Replies" section becomes two parts:
 1. **Suggested solutions**. Endorsed solutions come first, ordered by number of endorsements
    (most first) and then oldest first. Unendorsed solutions follow, oldest first. Each endorsed
    solution has a visible "Endorsed by IT" badge and lists each endorsement with the technician's
-   name, the time, and the notes. Text is rendered through React and is never treated as HTML.
-2. **Discussion**. Comments are listed oldest first, as replies are today.
+   name, the time, and the notes. Each solution shows its author name or `Anonymous`. Text is
+   rendered through React and is never treated as HTML.
+2. **Discussion**. Comments are listed oldest first and show their author name or `Anonymous`.
 
 The post form gains a required radio group, "Suggest a solution" or "Add a comment", with no
 default selected. The new post appears in the matching section.

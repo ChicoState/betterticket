@@ -14,6 +14,7 @@ const firstReply: Reply = {
   downvotes: 0,
   userVote: null,
   body: "Have you tried a different charger?",
+  createdByName: null,
   createdAt: "2026-09-29T09:30:00.000Z",
   endorsements: []
 };
@@ -25,6 +26,7 @@ const secondReply: Reply = {
   downvotes: 0,
   userVote: null,
   body: "Yes, same result with a second charger.",
+  createdByName: "Uma User",
   createdAt: "2026-09-29T10:00:00.000Z",
   endorsements: []
 };
@@ -34,6 +36,7 @@ function solution(id: string, body: string, endorsementCount: number): Reply {
     id,
     kind: "SOLUTION",
     body,
+    createdByName: "Terry Technician",
     createdAt: "2026-09-29T11:00:00.000Z",
     upvotes: 0,
     downvotes: 0,
@@ -93,6 +96,8 @@ describe("TicketReplies", () => {
       "datetime",
       firstReply.createdAt
     );
+    expect(within(replies[0]!).getByText(/Comment by Anonymous/)).toBeInTheDocument();
+    expect(within(replies[1]!).getByText(/Comment by Uma User/)).toBeInTheDocument();
   });
 
   it("shows empty states with the reply form when there are no replies", async () => {
@@ -131,6 +136,7 @@ describe("TicketReplies", () => {
       )
     ).toEqual(["Reinstall driver", "Update firmware", "Restart the spooler"]);
     expect(within(topLevel[0]!).getByText("Endorsed by IT")).toBeInTheDocument();
+    expect(within(topLevel[0]!).getByText(/Suggested by Terry Technician/)).toBeInTheDocument();
     expect(within(topLevel[0]!).getByText(/Endorsed by Technician 2/)).toBeInTheDocument();
     expect(within(topLevel[0]!).getByText("Notes for Reinstall driver")).toBeInTheDocument();
     expect(within(topLevel[2]!).queryByText("Endorsed by IT")).not.toBeInTheDocument();

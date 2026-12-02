@@ -365,19 +365,38 @@ describe("TicketDetail", () => {
   });
 
   it("shows an accessible error and retries on request", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            error: { code: "INTERNAL_ERROR", message: "The ticket request could not be completed" }
-          },
-          500
-        )
-      )
-      .mockResolvedValueOnce(jsonResponse(ticket))
-      .mockResolvedValueOnce(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }))
-      .mockResolvedValueOnce(jsonResponse({ replies: [] }));
+    let ticketCalls = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (url.endsWith("/ai-analysis")) {
+        return Promise.resolve(
+          jsonResponse({
+            status: "UNAVAILABLE",
+            analysis: null,
+            feedback: { helpfulCount: 0, notHelpfulCount: 0, userFeedback: null }
+          })
+        );
+      }
+      if (url.endsWith("/vote")) {
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      }
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      ticketCalls += 1;
+      return Promise.resolve(
+        ticketCalls === 1
+          ? jsonResponse(
+              {
+                error: {
+                  code: "INTERNAL_ERROR",
+                  message: "The ticket request could not be completed"
+                }
+              },
+              500
+            )
+          : jsonResponse(ticket)
+      );
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<TicketDetail ticketId={ticketId} />);
 
@@ -391,6 +410,6 @@ describe("TicketDetail", () => {
       "Laptop will not start"
     );
     expect(await screen.findByText("No comments yet.")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 });

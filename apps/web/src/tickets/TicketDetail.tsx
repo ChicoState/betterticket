@@ -1,4 +1,5 @@
 import { TicketVote } from "./TicketVote.js";
+import { AiTicketAnalysis } from "./AiTicketAnalysis.js";
 import { useEffect, useState } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
@@ -246,6 +247,7 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
             </>
           ) : null}
         </dl>
+        <AiTicketAnalysis ticketId={ticket.id} currentUser={currentUser} />
         <TicketVote
           key={`${ticket.id}:${currentUser?.id ?? "anonymous"}`}
           ticketId={ticket.id}

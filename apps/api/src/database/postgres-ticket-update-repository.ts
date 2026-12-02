@@ -9,7 +9,7 @@ import type {
   TicketUpdateSummaryRecord
 } from "../updates/ticket-update-repository.js";
 import { InvalidTicketUpdateCursorError } from "../updates/ticket-update-repository.js";
-import { notifications, ticketReplies, tickets, ticketUpdateReads } from "./schema.js";
+import { notifications, ticketReplies, tickets, ticketUpdateReads, users } from "./schema.js";
 
 interface UpdateCursor {
   latestActivityAt: Date;
@@ -100,9 +100,11 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
       .select({
         id: ticketReplies.id,
         body: ticketReplies.body,
+        createdByName: users.name,
         createdAt: ticketReplies.createdAt
       })
       .from(ticketReplies)
+      .leftJoin(users, eq(ticketReplies.creatorUserId, users.id))
       .where(
         and(
           eq(ticketReplies.ticketId, ticketId),

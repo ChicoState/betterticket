@@ -101,7 +101,12 @@ describe("PostgresTicketUpdateRepository", () => {
     );
     const [solution] = await database
       .insert(ticketReplies)
-      .values({ ticketId: ticket.id, kind: "SOLUTION", body: "Restart the spooler." })
+      .values({
+        ticketId: ticket.id,
+        kind: "SOLUTION",
+        body: "Restart the spooler.",
+        creatorUserId: technician.id
+      })
       .returning();
     await database
       .insert(ticketReplies)
@@ -113,7 +118,7 @@ describe("PostgresTicketUpdateRepository", () => {
 
     expect(details).toMatchObject({
       ticketId: ticket.id,
-      solutions: [{ id: solution?.id, body: "Restart the spooler." }],
+      solutions: [{ id: solution?.id, body: "Restart the spooler.", createdByName: "tech" }],
       statusChange: { previousStatus: "OPEN", newStatus: "IN_PROGRESS" },
       newCommentCount: 1
     });

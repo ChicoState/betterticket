@@ -13,7 +13,7 @@ export interface TicketUpdateSummaryRecord {
 
 export interface TicketUpdateDetailsRecord {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdAt: Date }>;
+  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: Date }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;

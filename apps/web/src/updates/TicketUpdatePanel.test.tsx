@@ -20,6 +20,7 @@ const details = {
     {
       id: "5d4c1f0e-6f0a-4a57-9d0b-3a0b6a1f2c11",
       body: "Restart the print spooler.",
+      createdByName: "Terry Technician",
       createdAt: "2026-12-01T18:00:00.000Z"
     }
   ],
@@ -96,6 +97,7 @@ describe("TicketUpdatePanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Printer offline/ }));
 
     expect(await screen.findByText("Restart the print spooler.")).toBeInTheDocument();
+    expect(screen.getByText("Suggested by Terry Technician")).toBeInTheDocument();
     expect(screen.getByText("Open → In progress")).toBeInTheDocument();
     expect(screen.getByText("2 new comments were added.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open ticket" })).toHaveAttribute(

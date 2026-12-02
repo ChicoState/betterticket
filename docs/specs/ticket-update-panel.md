@@ -13,8 +13,8 @@ and the number of new comments without changing the existing notification bell.
 1. The signed-in landing page remains `/tickets`; `/` remains the account gateway.
 2. Active means `OPEN`, `UNDER_REVIEW`, `IN_PROGRESS`, or `RESOLVED`. A resolved ticket remains
    active until its owner confirms it as `COMPLETED`; completed tickets are omitted.
-3. Reply authorship remains anonymous, so every new `COMMENT` counts, including a comment the
-   owner may have posted.
+3. Reply authorship follows ADR-017. Every new `COMMENT` still counts, including a comment the owner
+   may have posted; the panel does not load individual comment bodies or authors.
 4. Panel read state is independent from notification `readAt`. Reading one surface does not clear
    the other.
 5. With no panel read record, ticket creation is the baseline, so existing later activity is new.
@@ -27,8 +27,9 @@ and the number of new comments without changing the existing notification bell.
 - Each summary contains ticket identity, title, status, priority, latest activity time, new
   solution and comment counts, and whether a status change is new.
 - `GET /api/ticket-updates/:ticketId` requires ownership and returns the full unseen solution
-  messages, a summary from the first unseen previous status to the latest unseen new status, the
-  unseen comment count, and `seenThrough`, the newest returned activity time.
+  messages with nullable `createdByName`, a summary from the first unseen previous status to the
+  latest unseen new status, the unseen comment count, and `seenThrough`, the newest returned
+  activity time.
 - `POST /api/ticket-updates/:ticketId/read` accepts `{ "seenThrough": "date-time" }`, requires
   ownership, clamps the value to known ticket activity, and advances the caller's marker without
   moving it backward. It returns `204`.
@@ -46,8 +47,8 @@ ticket replies and status notifications; no duplicate activity log is introduced
 - Render **My ticket updates** above the public queue for authenticated users only.
 - A collapsed ticket shows its title, reference, current status, priority, latest activity, and
   new-update indicators.
-- Its semantic toggle expands inline and lazily loads full new solution text, one status summary,
-  the comment count, and an **Open ticket** link.
+- Its semantic toggle expands inline and lazily loads full new solution text with the creator's
+  name or `Anonymous`, one status summary, the comment count, and an **Open ticket** link.
 - After details render, mark activity through the returned cutoff as seen. Keep indicators and
   show a non-blocking error if marking fails. A later activity timestamp remains new.
 - Include loading, retryable error, no-active-ticket, no-new-update, and load-more states. Refresh
@@ -69,7 +70,7 @@ ticket replies and status notifications; no duplicate activity log is introduced
 
 - Always: resolve the owner from the server session, use parameterized Drizzle queries, bound list
   and detail results, and render user text through React.
-- Ask first: changing reply authorship, merging panel and bell read state, or adding email/push.
+- Ask first: changing the ADR-017 attribution policy, merging panel and bell read state, or adding email/push.
 - Never: accept a user ID from the browser, reveal private ownership, or expose another user's
   updates through error differences.
 

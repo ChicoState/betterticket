@@ -47,6 +47,7 @@ describe("ticket update API", () => {
         {
           id: "5d4c1f0e-6f0a-4a57-9d0b-3a0b6a1f2c11",
           body: "Restart the spooler.",
+          createdByName: null,
           createdAt: "2026-12-01T18:00:00.000Z"
         }
       ],

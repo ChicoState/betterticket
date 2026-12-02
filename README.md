@@ -108,7 +108,7 @@ Signed-in users can open **Settings** from the account menu (`/settings`) to sav
 
 ## Ticket replies baseline
 
-Each ticket page shows its replies, oldest first, with a form for adding one without signing in. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters. Replies are anonymous and public: they carry no author or role, so a submitter's reply and a technician's look the same until replies are tied to accounts. See [the feature spec](docs/specs/ticket-replies.md) and [ADR-004](docs/decisions/004-anonymous-ticket-replies.md) for scope and rationale.
+Each ticket page shows its replies, oldest first, with a form for adding one without signing in. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters. Replies from signed-in accounts show the account's display name; signed-out, historical, and deleted-account replies display as `Anonymous`. The API derives attribution from the server-side session and exposes no creator ID or username. See [the feature spec](docs/specs/ticket-replies.md) and [ADR-017](docs/decisions/017-reply-author-attribution.md) for scope and rationale.
 
 ## Suggested solutions and endorsements
 

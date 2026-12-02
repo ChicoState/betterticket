@@ -29,7 +29,7 @@ export interface TicketUpdateList {
 
 export interface TicketUpdateDetails {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdAt: string }>;
+  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: string }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;
@@ -120,10 +120,11 @@ export const ticketUpdateDetailsResponseSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "body", "createdAt"],
+        required: ["id", "body", "createdByName", "createdAt"],
         properties: {
           id: { type: "string", format: "uuid" },
           body: { type: "string" },
+          createdByName: { type: ["string", "null"] },
           createdAt: { type: "string", format: "date-time" }
         }
       }

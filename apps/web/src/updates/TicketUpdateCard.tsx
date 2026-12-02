@@ -160,6 +160,7 @@ function TicketUpdateDetailContent({ detail, retry }: { detail: DetailState; ret
             {details.solutions.map((solution) => (
               <li key={solution.id}>
                 <p>{solution.body}</p>
+                <p className="ticket-meta">Suggested by {solution.createdByName ?? "Anonymous"}</p>
                 <time dateTime={solution.createdAt}>{formatCreatedAt(solution.createdAt)}</time>
               </li>
             ))}

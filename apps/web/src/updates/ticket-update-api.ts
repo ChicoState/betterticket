@@ -23,7 +23,7 @@ export interface TicketUpdateList {
 
 export interface TicketUpdateDetails {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdAt: string }>;
+  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: string }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;
@@ -77,6 +77,7 @@ function isSolution(value: unknown): value is TicketUpdateDetails["solutions"][n
   return (
     typeof solution.id === "string" &&
     typeof solution.body === "string" &&
+    (typeof solution.createdByName === "string" || solution.createdByName === null) &&
     typeof solution.createdAt === "string"
   );
 }

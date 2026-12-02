@@ -295,6 +295,7 @@ export interface Reply {
   ticketId: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -331,6 +332,7 @@ export const replyResponseSchema = {
     "ticketId",
     "kind",
     "body",
+    "createdByName",
     "createdAt",
     "endorsements",
     "upvotes",
@@ -345,6 +347,7 @@ export const replyResponseSchema = {
     ticketId: { type: "string", format: "uuid" },
     kind: { type: "string", enum: replyKinds },
     body: { type: "string" },
+    createdByName: { type: ["string", "null"] },
     createdAt: { type: "string", format: "date-time" },
     endorsements: { type: "array", items: endorsementResponseSchema }
   }

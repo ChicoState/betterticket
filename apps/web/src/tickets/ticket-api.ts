@@ -355,6 +355,7 @@ export interface Reply extends VoteState {
   id: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -388,6 +389,7 @@ function isReply(value: unknown): value is Reply {
     typeof reply.id === "string" &&
     replyKinds.includes(reply.kind as ReplyKind) &&
     typeof reply.body === "string" &&
+    (typeof reply.createdByName === "string" || reply.createdByName === null) &&
     typeof reply.createdAt === "string" &&
     Array.isArray(reply.endorsements) &&
     reply.endorsements.every(isEndorsement)

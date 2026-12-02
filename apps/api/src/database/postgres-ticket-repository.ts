@@ -248,7 +248,8 @@ export class PostgresTicketRepository implements TicketRepository {
   async createReply(
     ticketId: string,
     body: string,
-    kind: ReplyKind = "COMMENT"
+    kind: ReplyKind = "COMMENT",
+    creator: TicketCreator | null = null
   ): Promise<ReplyCreationResult> {
     const [reply] = await this.database
       .insert(ticketReplies)
@@ -257,6 +258,7 @@ export class PostgresTicketRepository implements TicketRepository {
           .select({
             id: sql<string>`gen_random_uuid()`.as("id"),
             ticketId: tickets.id,
+            creatorUserId: sql<string | null>`${creator?.id ?? null}::uuid`.as("creator_user_id"),
             kind: sql<ReplyKind>`${kind}::reply_kind`.as("kind"),
             body: sql<string>`${body}`.as("body"),
             createdAt: sql<Date>`now()`.as("created_at")
@@ -269,7 +271,14 @@ export class PostgresTicketRepository implements TicketRepository {
     if (reply) {
       return {
         type: "created",
-        reply: { ...reply, endorsements: [], upvotes: 0, downvotes: 0, userVote: null }
+        reply: {
+          ...reply,
+          createdByName: creator?.name ?? null,
+          endorsements: [],
+          upvotes: 0,
+          downvotes: 0,
+          userVote: null
+        }
       };
     }
 
@@ -284,8 +293,13 @@ export class PostgresTicketRepository implements TicketRepository {
     userId?: string
   ): Promise<ReplyRecord[]> {
     const newestFirst = await this.database
-      .select({ ...getTableColumns(ticketReplies), ...replyVoteColumns(userId) })
+      .select({
+        ...getTableColumns(ticketReplies),
+        createdByName: users.name,
+        ...replyVoteColumns(userId)
+      })
       .from(ticketReplies)
+      .leftJoin(users, eq(ticketReplies.creatorUserId, users.id))
       .where(eq(ticketReplies.ticketId, ticketId))
       .orderBy(desc(ticketReplies.createdAt), desc(ticketReplies.id))
       .limit(limit);
@@ -301,8 +315,13 @@ export class PostgresTicketRepository implements TicketRepository {
   ): Promise<EndorseResult> {
     return this.database.transaction(async (transaction) => {
       const [reply] = await transaction
-        .select({ ...getTableColumns(ticketReplies), ...replyVoteColumns(technicianId) })
+        .select({
+          ...getTableColumns(ticketReplies),
+          createdByName: users.name,
+          ...replyVoteColumns(technicianId)
+        })
         .from(ticketReplies)
+        .leftJoin(users, eq(ticketReplies.creatorUserId, users.id))
         .where(and(eq(ticketReplies.id, replyId), eq(ticketReplies.ticketId, ticketId)))
         .limit(1);
 

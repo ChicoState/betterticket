@@ -127,6 +127,7 @@ describe("ticket update routes", () => {
         {
           id: "5d4c1f0e-6f0a-4a57-9d0b-3a0b6a1f2c11",
           body: "Restart the print spooler.",
+          createdByName: "Terry Technician",
           createdAt: new Date("2026-12-01T18:00:00.000Z")
         }
       ],
@@ -154,6 +155,7 @@ describe("ticket update routes", () => {
         {
           id: "5d4c1f0e-6f0a-4a57-9d0b-3a0b6a1f2c11",
           body: "Restart the print spooler.",
+          createdByName: "Terry Technician",
           createdAt: "2026-12-01T18:00:00.000Z"
         }
       ],

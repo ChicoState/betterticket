@@ -92,6 +92,7 @@ export const ticketReplies = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
+    creatorUserId: uuid("creator_user_id").references(() => users.id, { onDelete: "set null" }),
     kind: replyKind().default("COMMENT").notNull(),
     body: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()

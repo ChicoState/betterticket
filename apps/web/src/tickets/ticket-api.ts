@@ -6,6 +6,7 @@ export interface CreateTicketInput {
   postAnonymously?: boolean;
   priority?: TicketPriority;
   visibility?: TicketVisibility;
+  attachments?: File[];
 }
 
 export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
@@ -43,10 +44,20 @@ function isCreatedTicket(value: unknown): value is CreatedTicket {
 }
 
 export async function createTicket(input: CreateTicketInput): Promise<CreatedTicket> {
+  const { attachments = [], ...ticketFields } = input;
+  const request: RequestInit =
+    attachments.length === 0
+      ? {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(ticketFields)
+        }
+      : {
+          method: "POST",
+          body: createTicketFormData(ticketFields, attachments)
+        };
   const response = await fetch("/api/tickets", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input)
+    ...request
   });
 
   if (!response.ok) {
@@ -59,6 +70,71 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
   }
 
   return body;
+}
+
+function createTicketFormData(
+  input: Omit<CreateTicketInput, "attachments">,
+  attachments: File[]
+): FormData {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) {
+      formData.append(key, String(value));
+    }
+  }
+  for (const attachment of attachments) {
+    formData.append("attachments", attachment);
+  }
+  return formData;
+}
+
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+function isTicketAttachment(value: unknown): value is TicketAttachment {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const attachment = value as Record<string, unknown>;
+  return (
+    typeof attachment.id === "string" &&
+    typeof attachment.fileName === "string" &&
+    typeof attachment.contentType === "string" &&
+    typeof attachment.sizeBytes === "number" &&
+    typeof attachment.createdAt === "string"
+  );
+}
+
+export async function listTicketAttachments(ticketId: string): Promise<TicketAttachment[]> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/attachments`);
+  if (!response.ok) {
+    throw new Error("Ticket attachments could not be loaded");
+  }
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("attachments" in body) ||
+    !Array.isArray(body.attachments) ||
+    !body.attachments.every(isTicketAttachment)
+  ) {
+    throw new Error("Ticket attachments returned an invalid response");
+  }
+  return body.attachments;
+}
+
+export function ticketAttachmentPath(
+  ticketId: string,
+  attachmentId: string,
+  preview = false
+): string {
+  const path = `/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  return preview ? `${path}?preview=true` : path;
 }
 
 export interface Ticket {
@@ -135,8 +211,42 @@ function isListedTicket(value: unknown): value is ListedTicket {
   return isTicket(value) && "votes" in value && isVoteState(value.votes);
 }
 
-export async function listTickets(sort: TicketSort = "votes"): Promise<ListedTicket[]> {
-  const response = await fetch(sort === "votes" ? "/api/tickets" : `/api/tickets?sort=${sort}`);
+export const ticketSearchMaxLength = 200;
+
+export interface TicketSearchOptions {
+  /** Search text. Blank text lists tickets without searching. */
+  query?: string;
+  /** `all` finds tickets containing every word; `any` finds similar tickets, best match first. */
+  match?: "all" | "any";
+  limit?: number;
+}
+
+export function ticketListUrl(sort: TicketSort = "votes", search: TicketSearchOptions = {}) {
+  const parameters = new URLSearchParams();
+  const query = search.query?.trim();
+
+  if (sort !== "votes") {
+    parameters.set("sort", sort);
+  }
+  if (query) {
+    parameters.set("q", query);
+    if (search.match === "any") {
+      parameters.set("match", "any");
+    }
+  }
+  if (search.limit !== undefined) {
+    parameters.set("limit", String(search.limit));
+  }
+
+  const queryString = parameters.toString();
+  return queryString ? `/api/tickets?${queryString}` : "/api/tickets";
+}
+
+export async function listTickets(
+  sort: TicketSort = "votes",
+  search: TicketSearchOptions = {}
+): Promise<ListedTicket[]> {
+  const response = await fetch(ticketListUrl(sort, search));
 
   if (!response.ok) {
     throw new Error("Ticket listing failed");
@@ -350,6 +460,23 @@ export async function createReply(ticketId: string, body: string, kind: ReplyKin
   }
 
   return reply;
+}
+
+export async function completeTicket(ticketId: string): Promise<Ticket> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/complete`, {
+    method: "POST"
+  });
+
+  if (!response.ok) {
+    throw new Error("Ticket completion failed");
+  }
+
+  const ticket: unknown = await response.json();
+  if (!isTicket(ticket)) {
+    throw new Error("Ticket completion returned an invalid response");
+  }
+
+  return ticket;
 }
 
 export type VoteValue = -1 | 1;

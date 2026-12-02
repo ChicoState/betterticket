@@ -3,13 +3,14 @@ import type {
   ReplyKind,
   TicketPriority,
   TicketReplyStatus,
+  TicketSearch,
   TicketSort,
   TicketStatus
 } from "./ticket-contract.js";
 import type { TicketVisibility } from "./ticket-contract.js";
 
 export type { CreateTicketInput } from "./ticket-contract.js";
-export type { TicketPriority, TicketSort } from "./ticket-contract.js";
+export type { TicketPriority, TicketSearch, TicketSort } from "./ticket-contract.js";
 
 export interface TicketRecord {
   id: string;
@@ -26,6 +27,19 @@ export interface TicketRecord {
   createdByName: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface NewAttachmentRecord {
+  id: string;
+  objectKey: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+export interface AttachmentRecord extends NewAttachmentRecord {
+  ticketId: string;
+  createdAt: Date;
 }
 
 export type VoteValue = -1 | 1;
@@ -88,10 +102,22 @@ export type StatusUpdateResult =
   | { type: "ticket-not-found" }
   | { type: "invalid-transition" };
 
+export type CompleteTicketResult =
+  | { type: "updated"; ticket: TicketRecord }
+  | { type: "unchanged"; ticket: TicketRecord }
+  | { type: "ticket-not-found" }
+  | { type: "not-owner" }
+  | { type: "invalid-transition" };
+
 export type SetTicketVoteResult =
   { type: "updated"; vote: VoteState } | { type: "ticket-not-found" };
 
 export interface TicketRepository {
+  create(
+    input: CreateTicketInput,
+    creator?: TicketCreator | null,
+    attachments?: NewAttachmentRecord[]
+  ): Promise<TicketRecord>;
   listTicketVotes(
     ticketIds: string[],
     userId?: string
@@ -102,14 +128,22 @@ export interface TicketRepository {
     userId: string,
     value: VoteValue | null
   ): Promise<SetTicketVoteResult>;
-  create(input: CreateTicketInput, creator?: TicketCreator | null): Promise<TicketRecord>;
+  /**
+   * Lists the tickets the viewer may see. With `search`, only tickets whose text or reply bodies
+   * match are returned; an `any` search is ordered by matched terms instead of `sort`.
+   */
   listRecent(
     limit: number,
     viewer?: TicketViewer | null,
-    sort?: TicketSort
+    sort?: TicketSort,
+    search?: TicketSearch
   ): Promise<TicketRecord[]>;
   listByCreator?(creatorUserId: string, limit: number): Promise<TicketRecord[]>;
   findById(id: string): Promise<TicketRecord | null>;
+  /** Present on repositories used by the attachment routes; optional for focused legacy test fakes. */
+  listAttachments?(ticketId: string): Promise<AttachmentRecord[]>;
+  /** Present on repositories used by the attachment routes; optional for focused legacy test fakes. */
+  findAttachment?(ticketId: string, attachmentId: string): Promise<AttachmentRecord | null>;
   createReply(ticketId: string, body: string, kind?: ReplyKind): Promise<ReplyCreationResult>;
   listRecentReplies(ticketId: string, limit: number, userId?: string): Promise<ReplyRecord[]>;
   setReplyVote(
@@ -123,6 +157,8 @@ export interface TicketRepository {
     ownerUserId: string,
     replyStatus: TicketReplyStatus
   ): Promise<UpdateReplyStatusResult>;
+  /** Lets the ticket's creator confirm a RESOLVED ticket as COMPLETED. */
+  completeTicket?(ticketId: string, ownerUserId: string): Promise<CompleteTicketResult>;
   assignTechnician(
     ticketId: string,
     assignedTechnicianId: string | null

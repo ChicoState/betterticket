@@ -1,19 +1,19 @@
 # BetterTicket
 
-BetterTicket is a public ticketing web application. It supports anonymous ticket creation, viewing, and replies through a React frontend and Fastify API, plus a minimal provisioned-user login, technician-assignment and status-update backend, ticket status notifications, and per-user notification settings, and suggested solutions that IT technicians can endorse. Tickets, replies, endorsements, users, notifications, notification settings, and server-side sessions are stored in PostgreSQL.
+BetterTicket is a public ticketing web application. It supports anonymous ticket creation, viewing, and replies through a React frontend and Fastify API, plus signed-in ticket attachments, authenticated ticket and reply voting, a minimal provisioned-user login, technician-assignment and status-update backend, ticket status notifications, per-user notification settings, and suggested solutions that IT technicians can endorse. Ticket data, votes, and attachment metadata are stored in PostgreSQL; attachment content is stored in S3-compatible object storage.
 
 ## Repository map
 
-| Location                    | Purpose                                                               |
-| --------------------------- | --------------------------------------------------------------------- |
-| `apps/web`                  | React/Vite ticket, reply, endorsement, and creation frontend + tests. |
-| `apps/api`                  | Fastify API, Drizzle schema/migrations, and API/database tests.       |
-| `docker/` and `compose.yml` | Pinned Docker toolchain and local PostgreSQL/S3-compatible services.  |
-| `scripts/smoke.sh`          | Disposable infrastructure smoke test.                                 |
-| `.github/workflows/`        | Pull-request checks and scheduled CodeQL analysis.                    |
-| `.agents/skills/`           | Repository-specific Codex skills.                                     |
-| `docs/`                     | Product specs, implementation plans, and architecture decisions.      |
-| `infrastructure_plan.md`    | Approved infrastructure decisions and deferred product decisions.     |
+| Location                    | Purpose                                                              |
+| --------------------------- | -------------------------------------------------------------------- |
+| `apps/web`                  | React/Vite tickets, attachments, voting, settings, and tests.        |
+| `apps/api`                  | Fastify API, Drizzle schema/migrations, and API/database tests.      |
+| `docker/` and `compose.yml` | Pinned Docker toolchain and local PostgreSQL/S3-compatible services. |
+| `scripts/smoke.sh`          | Disposable infrastructure smoke test.                                |
+| `.github/workflows/`        | Pull-request checks and scheduled CodeQL analysis.                   |
+| `.agents/skills/`           | Repository-specific Codex skills.                                    |
+| `docs/`                     | Product specs, implementation plans, and architecture decisions.     |
+| `infrastructure_plan.md`    | Approved infrastructure decisions and deferred product decisions.    |
 
 ## Getting started
 
@@ -46,7 +46,7 @@ BetterTicket is a public ticketing web application. It supports anonymous ticket
    docker compose --profile tools run --rm --service-ports toolchain pnpm dev
    ```
 
-6. Run the quality checks in the toolchain container, then the host Docker smoke test. PostgreSQL must be running because the API suite includes a real persistence test:
+6. Run the quality checks in the toolchain container, then the host Docker smoke test. PostgreSQL and object storage must be running because the API suite includes real persistence and object-storage tests:
 
    ```sh
    docker compose --profile tools run --rm toolchain pnpm format:check
@@ -70,6 +70,12 @@ BetterTicket is a public ticketing web application. It supports anonymous ticket
 
 Anonymous visitors can submit a title, issue description, setup details, and optional additional information. `POST /api/tickets` validates the request, rejects unknown fields, and stores the ticket with a generated UUID, `OPEN` status, and timestamps. See [the feature spec](docs/specs/ticket-creation.md) and [ADR-001](docs/decisions/001-anonymous-ticket-creation.md) for scope and rationale.
 
+## Ticket attachments
+
+Signed-in users can add as many as five screenshots or other supported files while creating a ticket by choosing files or dropping them below the visibility control. The server accepts PNG, JPEG, WebP, GIF, PDF, UTF-8 text/log, DOCX, XLSX, and PPTX files; each file is limited to 10 MiB and all files together to 25 MiB. Attachment content is inspected instead of trusting the browser-provided MIME type, and macro-enabled Office documents are rejected. The ticket and all attachment metadata are created atomically; uploaded objects are removed if persistence fails.
+
+Attachments inherit the ticket's visibility. Images are previewed on the ticket page, while every attachment has an authenticated download route protected by the same ticket-access check. Anonymous ticket creation still uses the existing JSON API and does not accept files. See [the attachment spec](docs/specs/ticket-attachments.md), [implementation plan](docs/plans/ticket-attachments.md), and [ADR-014](docs/decisions/014-ticket-attachment-storage-and-access.md).
+
 ## Ticket viewer baseline
 
 The anonymous ticket list is at `/tickets`, each ticket opens at `/tickets/:id`, and the ticket form lives at `/new`. `GET /api/tickets` returns the 100 most recently created tickets as `{ "tickets": [...] }`, and `GET /api/tickets/:id` returns one ticket or a `404`. Everything a visitor submits is publicly visible. See [the feature spec](docs/specs/ticket-viewer.md) and [ADR-002](docs/decisions/002-anonymous-ticket-viewing.md) for scope and rationale.
@@ -81,6 +87,10 @@ tickets. `GET /api/tickets/history` requires the current session and returns up 
 created by that session user, ordered newest first. The API derives ownership from the session;
 no user ID is accepted from the browser. Each history entry links to the existing ticket detail
 page. See [the ticket history spec](docs/specs/ticket-history.md).
+
+## Ticket search
+
+The ticket list at `/tickets` has a search form, and the new-ticket form at `/new` has an "Already solved?" sidebar that shows tickets similar to the title being typed and lets visitors search without leaving the form. `GET /api/tickets` accepts optional `q` (up to 200 characters), `match` (`all` or `any`), and `limit` (1–100) query parameters. A search matches words, ignoring case, punctuation, and small misspellings (through the `pg_trgm` extension enabled by a migration), in a ticket's title, description, setup, additional information, and reply bodies; `match=all` requires every word, and `match=any` returns similar tickets ranked by how many words they share. Search only returns tickets the viewer could already see. See [the feature spec](docs/specs/ticket-search.md) and [ADR-015](docs/decisions/015-ticket-search.md).
 
 ## Ticket progress
 
@@ -178,7 +188,7 @@ Before enabling a release workflow, select the static host, API container host, 
 
 Signed-in users and technicians can upvote or downvote directly from each card in the Tickets list or from the bottom of a ticket detail page, and vote independently on replies. Both controls use thumbs-up and thumbs-down icons. Each account has one vote per ticket and one per reply; select the same direction to remove it or the other direction to switch. Visitors can see totals and sign in to vote. The API checks the session on every vote request.
 
-Apply migrations through `0011_ticket_and_reply_votes` with `docker compose --profile tools run --rm toolchain pnpm db:migrate` before starting the updated application.
+Apply migrations through `0013_ticket_search_trigrams` with `docker compose --profile tools run --rm toolchain pnpm db:migrate` before starting the updated application.
 
 ## Troubleshooting
 

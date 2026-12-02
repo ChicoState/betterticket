@@ -1,3 +1,4 @@
+import { AiTicketAnalysis } from "./AiTicketAnalysis.js";
 import { useEffect, useState } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
@@ -74,6 +75,17 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
     setAttempt((current) => current + 1);
   }
 
+  async function confirmCompleted() {
+    setCompletion("saving");
+    try {
+      const ticket = await completeTicket(ticketId);
+      setLoad({ type: "loaded", ticket });
+      setCompletion("idle");
+    } catch {
+      setCompletion("error");
+    }
+  }
+
   async function changeReplyStatus(replyStatus: TicketReplyStatus) {
     if (load.type !== "loaded") {
       return;
@@ -85,17 +97,6 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
       setReplyStatusUpdate("idle");
     } catch {
       setReplyStatusUpdate("error");
-    }
-  }
-
-  async function confirmCompleted() {
-    setCompletion("saving");
-    try {
-      const ticket = await completeTicket(ticketId);
-      setLoad({ type: "loaded", ticket });
-      setCompletion("idle");
-    } catch {
-      setCompletion("error");
     }
   }
 
@@ -275,6 +276,7 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
             </>
           ) : null}
         </dl>
+        <AiTicketAnalysis ticketId={ticket.id} currentUser={currentUser} />
         <TicketAttachments ticketId={ticket.id} />
         <TicketVote
           key={`${ticket.id}:${currentUser?.id ?? "anonymous"}`}

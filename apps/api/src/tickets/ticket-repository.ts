@@ -172,9 +172,14 @@ export interface TicketRepository {
   ): Promise<UpdateReplyStatusResult>;
   /** Lets the ticket's creator confirm a RESOLVED ticket as COMPLETED. */
   completeTicket?(ticketId: string, ownerUserId: string): Promise<CompleteTicketResult>;
+  /**
+   * Changes the assignee and, in the same transaction, notifies the new and previous assignees
+   * other than the acting technician (ADR-022).
+   */
   assignTechnician(
     ticketId: string,
-    assignedTechnicianId: string | null
+    assignedTechnicianId: string | null,
+    actorUserId: string
   ): Promise<AssignmentResult>;
   /** Applies a technician status change and notifies the ticket's creator in one transaction. */
   updateStatus(

@@ -114,7 +114,8 @@ bash scripts/smoke.sh
 
 - Always: resolve identity and role from the server session, scope every notification query by
   session user, keep React escaping, and version schema changes.
-- Ask first: email or push delivery, SSE or WebSockets, notifications for replies or assignment,
+- Ask first: email or push delivery, SSE or WebSockets, notifications for replies (assignment
+  notifications were added by ADR-022),
   and status history beyond the notification rows.
 - Never: expose a creator's identity on anonymous tickets, allow anonymous status changes, or
   accept a client-supplied recipient or actor.

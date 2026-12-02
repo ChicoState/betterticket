@@ -527,27 +527,59 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async assignTechnician(
     ticketId: string,
-    assignedTechnicianId: string | null
+    assignedTechnicianId: string | null,
+    actorUserId: string
   ): Promise<AssignmentResult> {
-    if (assignedTechnicianId) {
-      const [technician] = await this.database
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.id, assignedTechnicianId), eq(users.role, "TECHNICIAN")));
+    const outcome = await this.database.transaction(async (transaction) => {
+      if (assignedTechnicianId) {
+        const [technician] = await transaction
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, assignedTechnicianId), eq(users.role, "TECHNICIAN")));
 
-      if (!technician) {
-        return { type: "invalid-technician" };
+        if (!technician) {
+          return { type: "invalid-technician" } as const;
+        }
       }
-    }
 
-    const [ticket] = await this.database
-      .update(tickets)
-      .set({ assignedTechnicianId, updatedAt: new Date() })
-      .where(eq(tickets.id, ticketId))
-      .returning();
+      // Lock the row so concurrent reassignments each see the assignee they replace.
+      const [existing] = await transaction
+        .select({ assignedTechnicianId: tickets.assignedTechnicianId })
+        .from(tickets)
+        .where(eq(tickets.id, ticketId))
+        .for("update");
 
-    if (!ticket) {
-      return { type: "ticket-not-found" };
+      if (!existing) {
+        return { type: "ticket-not-found" } as const;
+      }
+
+      await transaction
+        .update(tickets)
+        .set({ assignedTechnicianId, updatedAt: new Date() })
+        .where(eq(tickets.id, ticketId));
+
+      const previousTechnicianId = existing.assignedTechnicianId;
+      if (previousTechnicianId !== assignedTechnicianId) {
+        const recipients = [
+          { userId: assignedTechnicianId, type: "ASSIGNED" as const },
+          { userId: previousTechnicianId, type: "UNASSIGNED" as const }
+        ].filter(
+          (recipient): recipient is { userId: string; type: "ASSIGNED" | "UNASSIGNED" } =>
+            recipient.userId !== null && recipient.userId !== actorUserId
+        );
+
+        if (recipients.length > 0) {
+          await transaction
+            .insert(notifications)
+            .values(recipients.map((recipient) => ({ ...recipient, ticketId })));
+        }
+      }
+
+      return { type: "updated" } as const;
+    });
+
+    if (outcome.type !== "updated") {
+      return outcome;
     }
 
     const updatedTicket = await this.findById(ticketId);

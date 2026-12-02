@@ -835,7 +835,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
 
       const result = await ticketRepository.assignTechnician(
         request.params.ticketId,
-        request.body.assignedTechnicianId
+        request.body.assignedTechnicianId,
+        access.user.id
       );
 
       if (result.type === "ticket-not-found") {

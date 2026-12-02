@@ -31,7 +31,10 @@ additions the screen needs. The assignment rules of ADR-003 are unchanged.
 - If the technician list cannot be loaded, the select is replaced by an error with a retry button;
   "Assign to me" still works because it needs only the current user.
 - Each ticket in the ticket list shows "Assigned to {name}" or "Unassigned".
-- Assignment does not change ticket status and does not send notifications.
+- Assignment does not change ticket status.
+
+> **Amended by ADR-022:** assignment now notifies the new and previous assignees, except the
+> technician who made the change. See `docs/specs/ticket-assignment-notifications.md`.
 
 ## Testing Strategy
 

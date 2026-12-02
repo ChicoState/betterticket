@@ -174,6 +174,23 @@ describe("PostgresTicketUpdateRepository", () => {
     ).toEqual([{ readAt: null }, { readAt: null }]);
   });
 
+  it("ignores assignment notifications for a technician who owns the ticket", async () => {
+    const owner = await insertUser("owner-tech", "TECHNICIAN");
+    const assigner = await insertUser("assigner", "TECHNICIAN");
+    const ticket = await ticketRepository.create(
+      { title: "Docking station", description: "No display.", setup: "Office" },
+      owner
+    );
+
+    await ticketRepository.assignTechnician(ticket.id, owner.id, assigner.id);
+
+    const [update] = (await updateRepository.listActive(owner.id, { limit: 20 })).updates;
+    expect(update).toMatchObject({ ticketId: ticket.id, hasStatusChange: false });
+    expect(await updateRepository.getDetails(owner.id, ticket.id)).toMatchObject({
+      statusChange: null
+    });
+  });
+
   it("never rewinds a read marker and clamps it to known activity", async () => {
     const owner = await insertUser("owner");
     const ticket = await ticketRepository.create(

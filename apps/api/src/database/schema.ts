@@ -27,6 +27,11 @@ export const userRole = pgEnum("user_role", ["USER", "TECHNICIAN"]);
 export const ticketPriority = pgEnum("ticket_priority", ["LOW", "MEDIUM", "HIGH"]);
 export const ticketVisibility = pgEnum("ticket_visibility", ["PUBLIC", "AUTHENTICATED", "PRIVATE"]);
 export const replyKind = pgEnum("reply_kind", ["SOLUTION", "COMMENT"]);
+export const notificationType = pgEnum("notification_type", [
+  "STATUS_CHANGE",
+  "ASSIGNED",
+  "UNASSIGNED"
+]);
 
 export const users = pgTable("users", {
   id: uuid().defaultRandom().primaryKey(),
@@ -133,12 +138,20 @@ export const notifications = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
-    previousStatus: ticketStatus("previous_status").notNull(),
-    newStatus: ticketStatus("new_status").notNull(),
+    type: notificationType().default("STATUS_CHANGE").notNull(),
+    /** Set for STATUS_CHANGE; null for assignment notifications (ADR-022). */
+    previousStatus: ticketStatus("previous_status"),
+    newStatus: ticketStatus("new_status"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     readAt: timestamp("read_at", { withTimezone: true })
   },
-  (table) => [index("notifications_user_id_created_at_idx").on(table.userId, table.createdAt)]
+  (table) => [
+    index("notifications_user_id_created_at_idx").on(table.userId, table.createdAt),
+    check(
+      "notifications_type_statuses_check",
+      sql`(${table.type} = 'STATUS_CHANGE' and ${table.previousStatus} is not null and ${table.newStatus} is not null) or (${table.type} <> 'STATUS_CHANGE' and ${table.previousStatus} is null and ${table.newStatus} is null)`
+    )
+  ]
 );
 
 export const ticketUpdateReads = pgTable(

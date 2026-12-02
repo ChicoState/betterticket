@@ -9,6 +9,7 @@ import type {
   TicketUpdateSummaryRecord
 } from "../updates/ticket-update-repository.js";
 import { InvalidTicketUpdateCursorError } from "../updates/ticket-update-repository.js";
+import type { TicketStatus } from "../tickets/ticket-contract.js";
 import { notifications, ticketReplies, tickets, ticketUpdateReads, users } from "./schema.js";
 
 interface UpdateCursor {
@@ -48,7 +49,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
           sql<number>`(select count(*) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${ticketReplies.kind} = 'COMMENT' and date_trunc('milliseconds', ${ticketReplies.createdAt}) > ${seenThrough})`.mapWith(
             Number
           ),
-        hasStatusChange: sql<boolean>`exists(select 1 from ${notifications} where ${notifications.ticketId} = ${tickets.id} and ${notifications.userId} = ${userId} and date_trunc('milliseconds', ${notifications.createdAt}) > ${seenThrough})`
+        hasStatusChange: sql<boolean>`exists(select 1 from ${notifications} where ${notifications.ticketId} = ${tickets.id} and ${notifications.userId} = ${userId} and ${notifications.type} = 'STATUS_CHANGE' and date_trunc('milliseconds', ${notifications.createdAt}) > ${seenThrough})`
       })
       .from(tickets)
       .leftJoin(
@@ -140,6 +141,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
           and(
             eq(notifications.ticketId, ticketId),
             eq(notifications.userId, userId),
+            eq(notifications.type, "STATUS_CHANGE"),
             afterCutoff(notifications.createdAt, cutoff),
             detailCutoff ? atOrBefore(notifications.createdAt, detailCutoff) : undefined
           )
@@ -148,8 +150,13 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         .limit(20)
     ]);
 
-    const firstStatus = statusChanges[0];
-    const lastStatus = statusChanges.at(-1);
+    // The query keeps only STATUS_CHANGE rows, whose statuses the schema requires (ADR-022).
+    const statusRows = statusChanges.filter(
+      (row): row is { previousStatus: TicketStatus; newStatus: TicketStatus; createdAt: Date } =>
+        row.previousStatus !== null && row.newStatus !== null
+    );
+    const firstStatus = statusRows[0];
+    const lastStatus = statusRows.at(-1);
     const statusChange =
       firstStatus && lastStatus
         ? {
@@ -197,7 +204,13 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         transaction
           .select({ latest: max(notifications.createdAt) })
           .from(notifications)
-          .where(and(eq(notifications.ticketId, ticketId), eq(notifications.userId, userId)))
+          .where(
+            and(
+              eq(notifications.ticketId, ticketId),
+              eq(notifications.userId, userId),
+              eq(notifications.type, "STATUS_CHANGE")
+            )
+          )
       ]);
       const latestActivityAt =
         latestDate([
@@ -230,7 +243,7 @@ function latestActivityExpression() {
   return sql<Date>`date_trunc('milliseconds', greatest(
     ${tickets.createdAt},
     coalesce((select max(${ticketReplies.createdAt}) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id}), ${tickets.createdAt}),
-    coalesce((select max(${notifications.createdAt}) from ${notifications} where ${notifications.ticketId} = ${tickets.id}), ${tickets.createdAt})
+    coalesce((select max(${notifications.createdAt}) from ${notifications} where ${notifications.ticketId} = ${tickets.id} and ${notifications.type} = 'STATUS_CHANGE'), ${tickets.createdAt})
   ))`.mapWith(tickets.createdAt);
 }
 

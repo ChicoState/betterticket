@@ -1517,7 +1517,11 @@ describe("PATCH /api/tickets/:ticketId/assignment", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(repository.assignTechnician).toHaveBeenCalledWith(ticketId, assignedTechnicianId);
+    expect(repository.assignTechnician).toHaveBeenCalledWith(
+      ticketId,
+      assignedTechnicianId,
+      technicianId
+    );
     expect(response.json()).toMatchObject({
       assignedTechnicianId,
       assignedTechnicianName: assignedTechnicianId ? "Terry Technician" : null,

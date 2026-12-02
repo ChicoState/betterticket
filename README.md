@@ -102,7 +102,7 @@ Ticket creators choose `LOW`, `MEDIUM`, or `HIGH` priority, defaulting to `MEDIU
 
 ## Ticket status notifications
 
-Each technician status change notifies the signed-in user who created the ticket, including anonymous posts, whose notifications stay private. Signed-in users see a notification button in the header with an unread count. The browser polls `GET /api/notifications` every 30 seconds and when the window regains focus, and opening the pane calls `POST /api/notifications/read`. See [the feature spec](docs/specs/ticket-status-notifications.md) and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
+Each technician status change notifies the signed-in user who created the ticket, including anonymous posts, whose notifications stay private. Changing a ticket's assignee notifies the newly assigned technician and the technician it was taken from, except whoever made the change; these are in-app only ([ADR-022](docs/decisions/022-assignment-notifications.md)). Signed-in users see a notification button in the header with an unread count. The browser polls `GET /api/notifications` every 30 seconds and when the window regains focus, and opening the pane calls `POST /api/notifications/read`. See [the feature spec](docs/specs/ticket-status-notifications.md) and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
 
 ## My ticket updates
 

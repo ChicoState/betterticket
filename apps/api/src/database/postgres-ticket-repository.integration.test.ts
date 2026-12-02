@@ -1144,13 +1144,21 @@ describe("PostgresTicketRepository", () => {
       firstTechnician!
     );
 
-    const assigned = await repository.assignTechnician(created.id, firstTechnician!.id);
-    const reassigned = await repository.assignTechnician(created.id, secondTechnician!.id);
+    const assigned = await repository.assignTechnician(
+      created.id,
+      firstTechnician!.id,
+      firstTechnician!.id
+    );
+    const reassigned = await repository.assignTechnician(
+      created.id,
+      secondTechnician!.id,
+      firstTechnician!.id
+    );
     const reassignedReads = [
       await repository.findById(created.id),
       ...(await repository.listRecent(10))
     ];
-    const unassigned = await repository.assignTechnician(created.id, null);
+    const unassigned = await repository.assignTechnician(created.id, null, firstTechnician!.id);
 
     expect(created.assignedTechnicianName).toBeNull();
     expect(assigned).toMatchObject({
@@ -1202,7 +1210,7 @@ describe("PostgresTicketRepository", () => {
       setup: "Framework Laptop 13, Fedora 42"
     });
 
-    const result = await repository.assignTechnician(created.id, regularUser!.id);
+    const result = await repository.assignTechnician(created.id, regularUser!.id, actorId);
 
     expect(result).toEqual({ type: "invalid-technician" });
   });
@@ -1210,9 +1218,125 @@ describe("PostgresTicketRepository", () => {
   it("reports an unknown ticket", async () => {
     const repository = new PostgresTicketRepository(database);
 
-    const result = await repository.assignTechnician("cc04d84c-9aee-4d35-8af3-999d861aaed6", null);
+    const result = await repository.assignTechnician(
+      "cc04d84c-9aee-4d35-8af3-999d861aaed6",
+      null,
+      actorId
+    );
 
     expect(result).toEqual({ type: "ticket-not-found" });
+  });
+
+  describe("assignment notifications", () => {
+    async function setUp() {
+      const [ana, ben, cal] = await database
+        .insert(users)
+        .values(
+          ["Ana", "Ben", "Cal"].map((name) => ({
+            name: `${name} Technician`,
+            username: name.toLowerCase(),
+            passwordHash: "not-used",
+            role: "TECHNICIAN" as const
+          }))
+        )
+        .returning();
+      const repository = new PostgresTicketRepository(database);
+      const ticket = await repository.create({
+        title: "Printer offline",
+        description: "The lab printer is offline.",
+        setup: "Lab printer"
+      });
+      return { ana: ana!, ben: ben!, cal: cal!, repository, ticket };
+    }
+
+    async function assignmentNotifications() {
+      const rows = await database
+        .select({
+          userId: notifications.userId,
+          ticketId: notifications.ticketId,
+          type: notifications.type,
+          previousStatus: notifications.previousStatus,
+          newStatus: notifications.newStatus
+        })
+        .from(notifications)
+        .orderBy(asc(notifications.createdAt), asc(notifications.type));
+      return rows;
+    }
+
+    it("notifies the new assignee but not a technician who assigns themselves", async () => {
+      const { ana, ben, repository, ticket } = await setUp();
+
+      await repository.assignTechnician(ticket.id, ben.id, ana.id);
+      await repository.assignTechnician(ticket.id, ben.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([
+        {
+          userId: ben.id,
+          ticketId: ticket.id,
+          type: "ASSIGNED",
+          previousStatus: null,
+          newStatus: null
+        }
+      ]);
+    });
+
+    it("notifies both the previous and the new assignee on reassignment", async () => {
+      const { ana, ben, cal, repository, ticket } = await setUp();
+      await repository.assignTechnician(ticket.id, ben.id, ben.id);
+
+      await repository.assignTechnician(ticket.id, cal.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ userId: ben.id, type: "UNASSIGNED" }),
+          expect.objectContaining({ userId: cal.id, type: "ASSIGNED" })
+        ])
+      );
+      expect(await assignmentNotifications()).toHaveLength(2);
+    });
+
+    it("notifies only the previous assignee when someone takes the ticket or unassigns it", async () => {
+      const { ana, ben, cal, repository, ticket } = await setUp();
+      await repository.assignTechnician(ticket.id, ben.id, ben.id);
+
+      await repository.assignTechnician(ticket.id, cal.id, cal.id);
+      await repository.assignTechnician(ticket.id, null, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([
+        expect.objectContaining({ userId: ben.id, type: "UNASSIGNED" }),
+        expect.objectContaining({ userId: cal.id, type: "UNASSIGNED" })
+      ]);
+    });
+
+    it("writes no notification for a rejected assignment", async () => {
+      const { ana, repository, ticket } = await setUp();
+      const [regularUser] = await database
+        .insert(users)
+        .values({ name: "Uma User", username: "uma", passwordHash: "not-used", role: "USER" })
+        .returning();
+
+      await repository.assignTechnician(ticket.id, regularUser!.id, ana.id);
+      await repository.assignTechnician("cc04d84c-9aee-4d35-8af3-999d861aaed6", ana.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([]);
+    });
+
+    it("rejects assignment notifications with statuses and status changes without them", async () => {
+      const { ana, ticket } = await setUp();
+
+      await expect(
+        database.insert(notifications).values({
+          userId: ana.id,
+          ticketId: ticket.id,
+          type: "ASSIGNED",
+          previousStatus: "OPEN",
+          newStatus: "UNDER_REVIEW"
+        })
+      ).rejects.toThrow();
+      await expect(
+        database.insert(notifications).values({ userId: ana.id, ticketId: ticket.id })
+      ).rejects.toThrow();
+    });
   });
   it("persists account votes, switches/removes them, and keeps viewer state private", async () => {
     const repository = new PostgresTicketRepository(database);

@@ -1490,13 +1490,6 @@ footer p {
   font-size: 0.875rem;
 }
 
-.attachment-sign-in {
-  border-left: 0.25rem solid #e9a23b;
-  background: #fff8eb;
-  padding: 0.9rem 1rem;
-}
-
-.attachment-sign-in a,
 .ticket-attachments a {
   color: #0b5967;
   font-weight: 700;

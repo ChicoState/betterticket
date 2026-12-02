@@ -80,7 +80,12 @@ describe("TicketDetail", () => {
   it("shows the ticket's replies and reply form below the ticket", async () => {
     const fetchMock = ticketFetch(ticket);
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketDetail ticketId={ticketId} />);
+    render(
+      <TicketDetail
+        ticketId={ticketId}
+        currentUser={{ id: "user", name: "Uma User", username: "uma", role: "USER" }}
+      />
+    );
 
     expect(await screen.findByText("No comments yet.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Replies" })).toBeInTheDocument();

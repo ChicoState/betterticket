@@ -1,5 +1,8 @@
 # Implementation Plan: Baseline Ticket Replies
 
+> Historical baseline: reply authorship was later changed by
+> [ADR-017](../decisions/017-reply-author-attribution.md).
+
 ## Architecture Decisions
 
 - Store replies in a `ticket_replies` table with a cascading foreign key to `tickets` and an index on `(ticket_id, created_at)` for the per-ticket listing.

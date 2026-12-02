@@ -66,6 +66,7 @@ export interface ReplyRecord extends VoteState {
   ticketId: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: Date;
   endorsements: EndorsementRecord[];
 }
@@ -144,7 +145,12 @@ export interface TicketRepository {
   listAttachments?(ticketId: string): Promise<AttachmentRecord[]>;
   /** Present on repositories used by the attachment routes; optional for focused legacy test fakes. */
   findAttachment?(ticketId: string, attachmentId: string): Promise<AttachmentRecord | null>;
-  createReply(ticketId: string, body: string, kind?: ReplyKind): Promise<ReplyCreationResult>;
+  createReply(
+    ticketId: string,
+    body: string,
+    kind?: ReplyKind,
+    creator?: TicketCreator | null
+  ): Promise<ReplyCreationResult>;
   listRecentReplies(ticketId: string, limit: number, userId?: string): Promise<ReplyRecord[]>;
   setReplyVote(
     ticketId: string,

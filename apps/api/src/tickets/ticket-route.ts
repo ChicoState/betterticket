@@ -113,6 +113,7 @@ function toReply(reply: ReplyRecord, viewer: TicketViewer | null): Reply {
     ticketId: reply.ticketId,
     kind: reply.kind,
     body: reply.body,
+    createdByName: reply.createdByName,
     createdAt: reply.createdAt.toISOString(),
     upvotes: reply.upvotes,
     downvotes: reply.downvotes,
@@ -530,7 +531,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
       const result = await ticketRepository.createReply(
         ticket.id,
         request.body.body.trim(),
-        request.body.kind ?? "COMMENT"
+        request.body.kind ?? "COMMENT",
+        viewer ? { id: viewer.id, name: viewer.name } : null
       );
 
       if (result.type === "ticket-not-found") {

@@ -783,6 +783,35 @@ describe("PostgresTicketRepository", () => {
     ]);
   });
 
+  it("attributes signed-in replies and preserves them as anonymous after creator deletion", async () => {
+    const [creator] = await database
+      .insert(users)
+      .values({ name: "Uma User", username: "uma", passwordHash: "not-used", role: "USER" })
+      .returning();
+    const repository = new PostgresTicketRepository(database);
+    const ticket = await repository.create({
+      title: "Title",
+      description: "Description",
+      setup: "Setup"
+    });
+
+    const created = await repository.createReply(ticket.id, "Named comment", "COMMENT", creator!);
+
+    expect(created).toMatchObject({
+      type: "created",
+      reply: { createdByName: "Uma User" }
+    });
+    expect(await repository.listRecentReplies(ticket.id, 10)).toMatchObject([
+      { body: "Named comment", createdByName: "Uma User" }
+    ]);
+
+    await database.delete(users).where(eq(users.id, creator!.id));
+
+    expect(await repository.listRecentReplies(ticket.id, 10)).toMatchObject([
+      { body: "Named comment", createdByName: null }
+    ]);
+  });
+
   it("stores a reply as a comment when no kind is given", async () => {
     const repository = new PostgresTicketRepository(database);
     const ticket = await repository.create({

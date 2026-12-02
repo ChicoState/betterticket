@@ -12,6 +12,7 @@ const solution: Reply = {
   id: replyId,
   kind: "SOLUTION",
   body: "Reinstall the driver.",
+  createdByName: "Uma User",
   createdAt: "2026-10-28T18:30:00.000Z",
   endorsements: [],
   upvotes: 0,

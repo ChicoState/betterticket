@@ -96,7 +96,12 @@ class FakeTicketRepository implements TicketRepository {
   readonly historyRequests: Array<{ userId: string; limit: number }> = [];
   readonly listViewers: Array<"USER" | "TECHNICIAN" | null> = [];
   readonly listSearches: Array<TicketSearch | undefined> = [];
-  readonly createdReplies: Array<{ ticketId: string; body: string; kind?: ReplyKind }> = [];
+  readonly createdReplies: Array<{
+    ticketId: string;
+    body: string;
+    kind?: ReplyKind;
+    creator: TicketCreator | null;
+  }> = [];
   readonly replyListLimits: number[] = [];
   readonly endorsements: Array<{
     ticketId: string;
@@ -162,9 +167,10 @@ class FakeTicketRepository implements TicketRepository {
   async createReply(
     ticketId: string,
     body: string,
-    kind?: ReplyKind
+    kind?: ReplyKind,
+    creator: TicketCreator | null = null
   ): Promise<ReplyCreationResult> {
-    this.createdReplies.push({ ticketId, body, kind });
+    this.createdReplies.push({ ticketId, body, kind, creator });
     if (this.replyCreationFailure) {
       return this.replyCreationFailure;
     }
@@ -176,6 +182,7 @@ class FakeTicketRepository implements TicketRepository {
         ticketId,
         kind: kind ?? "COMMENT",
         body,
+        createdByName: creator?.name ?? null,
         upvotes: 0,
         downvotes: 0,
         userVote: null,
@@ -1836,6 +1843,7 @@ describe("ticket replies", () => {
     ticketId: storedTicket.id,
     kind: "COMMENT",
     body: "Have you tried a different charger?",
+    createdByName: null,
     upvotes: 0,
     downvotes: 0,
     userVote: null,
@@ -1939,7 +1947,8 @@ describe("ticket replies", () => {
         {
           ticketId: storedTicket.id,
           body: "Yes, same result with a second charger.",
-          kind: "COMMENT"
+          kind: "COMMENT",
+          creator: null
         }
       ]);
       expect(response.json()).toEqual({
@@ -1947,6 +1956,7 @@ describe("ticket replies", () => {
         ticketId: storedTicket.id,
         kind: "COMMENT",
         body: "Yes, same result with a second charger.",
+        createdByName: null,
         upvotes: 0,
         downvotes: 0,
         userVote: null,
@@ -1966,9 +1976,41 @@ describe("ticket replies", () => {
 
       expect(response.statusCode).toBe(201);
       expect(repository.createdReplies).toEqual([
-        { ticketId: storedTicket.id, body: "Reinstall the driver.", kind: "SOLUTION" }
+        {
+          ticketId: storedTicket.id,
+          body: "Reinstall the driver.",
+          kind: "SOLUTION",
+          creator: null
+        }
       ]);
       expect(response.json()).toMatchObject({ kind: "SOLUTION", endorsements: [] });
+    });
+
+    it("attributes a signed-in reply from the server-side session", async () => {
+      const repository = new FakeTicketRepository([storedTicket]);
+
+      const response = await build(repository).inject({
+        method: "POST",
+        url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
+        payload: { body: "Try a different charger.", kind: "SOLUTION" }
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(repository.createdReplies).toEqual([
+        {
+          ticketId: storedTicket.id,
+          body: "Try a different charger.",
+          kind: "SOLUTION",
+          creator: {
+            id: "bb97588e-0e8b-49e1-980b-4b9207121898",
+            name: "Uma User"
+          }
+        }
+      ]);
+      expect(response.json()).toMatchObject({ createdByName: "Uma User" });
+      expect(response.body).not.toContain("bb97588e-0e8b-49e1-980b-4b9207121898");
+      expect(response.body).not.toContain('"username"');
     });
 
     it("returns the stable closed-ticket conflict for a typed reply", async () => {
@@ -1992,6 +2034,7 @@ describe("ticket replies", () => {
       ["a blank body", { body: "   " }],
       ["an oversized body", { body: "a".repeat(5_001) }],
       ["an unknown field", { body: "Reply", author: "Technician" }],
+      ["a spoofed creator name", { body: "Reply", createdByName: "Someone Else" }],
       ["an unknown kind", { body: "Reply", kind: "ANSWER" }]
     ])("rejects %s", async (_name, payload) => {
       const repository = new FakeTicketRepository([storedTicket]);
@@ -2078,6 +2121,7 @@ describe("reply endorsements", () => {
     ticketId,
     kind: "SOLUTION",
     body: "Reinstall the driver.",
+    createdByName: "Uma User",
     createdAt: new Date("2026-10-28T18:30:00.000Z"),
     upvotes: 0,
     downvotes: 0,
@@ -2146,6 +2190,7 @@ describe("reply endorsements", () => {
         ticketId,
         kind: "SOLUTION",
         body: "Reinstall the driver.",
+        createdByName: "Uma User",
         createdAt: "2026-10-28T18:30:00.000Z",
         upvotes: 0,
         downvotes: 0,

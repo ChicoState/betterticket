@@ -10,6 +10,7 @@ import { TicketForm } from "./tickets/TicketForm.js";
 import { TicketHistory } from "./tickets/TicketHistory.js";
 import { TicketList } from "./tickets/TicketList.js";
 import { TicketSuggestions } from "./tickets/TicketSuggestions.js";
+import { TicketUpdatePanel } from "./updates/TicketUpdatePanel.js";
 
 const newTicketPath = "/new";
 const ticketListPath = "/tickets";
@@ -178,6 +179,7 @@ export function App() {
         </main>
       ) : page.type === "list" ? (
         <main className="tickets-page">
+          {session?.type === "authenticated" ? <TicketUpdatePanel /> : null}
           <section className="tickets-intro" aria-labelledby="page-title">
             <div>
               <p className="eyebrow">Ticket queue</p>

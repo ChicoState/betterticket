@@ -644,7 +644,7 @@ describe("PostgresTicketRepository", () => {
     expect(finalTicket?.updatedAt.getTime()).toBeGreaterThan(initialUpdatedAt.getTime());
   });
 
-  it("rejects skipped, backward, completion, and terminal transitions", async () => {
+  it("rejects skipped, completion, and terminal transitions", async () => {
     const repository = new PostgresTicketRepository(database);
     const ticket = await repository.create({
       title: "Laptop will not start",
@@ -659,7 +659,7 @@ describe("PostgresTicketRepository", () => {
       type: "updated",
       ticket: { status: "UNDER_REVIEW" }
     });
-    expect(await repository.updateStatus(ticket.id, "OPEN", actorId)).toEqual({
+    expect(await repository.updateStatus(ticket.id, "RESOLVED", actorId)).toEqual({
       type: "invalid-transition"
     });
 
@@ -677,6 +677,40 @@ describe("PostgresTicketRepository", () => {
     expect(await repository.updateStatus(ticket.id, "RESOLVED", actorId)).toEqual({
       type: "invalid-transition"
     });
+  });
+
+  it("moves a ticket back one stage and notifies its creator", async () => {
+    const [owner] = await database
+      .insert(users)
+      .values({ name: "Owner", username: "back.owner", passwordHash: "not-used", role: "USER" })
+      .returning();
+    const repository = new PostgresTicketRepository(database);
+    const ticket = await repository.create(
+      {
+        title: "Laptop will not start",
+        description: "The power light flashes once.",
+        setup: "Framework Laptop 13, Fedora 42"
+      },
+      owner!
+    );
+    await database.update(tickets).set({ status: "RESOLVED" }).where(eq(tickets.id, ticket.id));
+
+    expect(await repository.updateStatus(ticket.id, "UNDER_REVIEW", actorId)).toEqual({
+      type: "invalid-transition"
+    });
+    expect(await repository.updateStatus(ticket.id, "IN_PROGRESS", actorId)).toMatchObject({
+      type: "updated",
+      ticket: { status: "IN_PROGRESS" }
+    });
+    expect(
+      await database.select().from(notifications).where(eq(notifications.ticketId, ticket.id))
+    ).toEqual([
+      expect.objectContaining({
+        userId: owner!.id,
+        previousStatus: "RESOLVED",
+        newStatus: "IN_PROGRESS"
+      })
+    ]);
   });
 
   it("treats the current status as idempotent without changing updatedAt", async () => {

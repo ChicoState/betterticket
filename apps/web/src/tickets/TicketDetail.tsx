@@ -20,6 +20,7 @@ import {
   formatStatus,
   formatVisibility,
   getNextProgressStatus,
+  getPreviousProgressStatus,
   getProgressStageState,
   ticketProgress
 } from "./ticket-format.js";
@@ -239,6 +240,10 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
 
   const { ticket } = load;
   const nextStatus = getNextProgressStatus(ticket.status);
+  const previousStatus = getPreviousProgressStatus(ticket.status);
+  const isTechnician = currentUser?.role === "TECHNICIAN";
+  const canMoveForward = isTechnician && nextStatus !== null && nextStatus !== "COMPLETED";
+  const canMoveBack = isTechnician && previousStatus !== null;
   return (
     <>
       <article className="ticket-card ticket-detail" aria-labelledby="page-title">
@@ -315,17 +320,33 @@ export function TicketDetail({ ticketId, currentUser = null }: TicketDetailProps
         <section className="ticket-progress" aria-labelledby="ticket-progress-title">
           <div className="ticket-progress-heading">
             <h2 id="ticket-progress-title">Ticket progress</h2>
-            {currentUser?.role === "TECHNICIAN" && nextStatus && nextStatus !== "COMPLETED" ? (
-              <button
-                className="status-update-button"
-                disabled={statusUpdate.type === "updating"}
-                onClick={() => updateStatus(nextStatus)}
-                type="button"
-              >
-                {statusUpdate.type === "updating"
-                  ? "Updating status…"
-                  : `Move to ${formatStatus(nextStatus)}`}
-              </button>
+            {canMoveForward || canMoveBack ? (
+              <div className="status-update-actions">
+                {canMoveBack ? (
+                  <button
+                    className="status-update-button status-update-button-back"
+                    disabled={statusUpdate.type === "updating"}
+                    onClick={() => updateStatus(previousStatus)}
+                    type="button"
+                  >
+                    {statusUpdate.type === "updating" && statusUpdate.status === previousStatus
+                      ? "Updating status…"
+                      : `Move back to ${formatStatus(previousStatus)}`}
+                  </button>
+                ) : null}
+                {canMoveForward ? (
+                  <button
+                    className="status-update-button"
+                    disabled={statusUpdate.type === "updating"}
+                    onClick={() => updateStatus(nextStatus)}
+                    type="button"
+                  >
+                    {statusUpdate.type === "updating" && statusUpdate.status === nextStatus
+                      ? "Updating status…"
+                      : `Move to ${formatStatus(nextStatus)}`}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           <ol className="progress-timeline" aria-label="Ticket progress">

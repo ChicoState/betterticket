@@ -1980,7 +1980,9 @@ describe("canTechnicianChangeStatus", () => {
     ["IN_PROGRESS", "RESOLVED", true],
     ["OPEN", "RESOLVED", false],
     ["IN_PROGRESS", "IN_PROGRESS", false],
-    ["RESOLVED", "IN_PROGRESS", false],
+    ["RESOLVED", "IN_PROGRESS", true],
+    ["RESOLVED", "UNDER_REVIEW", false],
+    ["COMPLETED", "RESOLVED", false],
     ["RESOLVED", "COMPLETED", false],
     ["OPEN", "COMPLETED", false]
   ] as const)("%s → %s is %s", (from, to, allowed) => {

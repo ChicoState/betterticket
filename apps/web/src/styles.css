@@ -1013,6 +1013,18 @@ main {
   cursor: pointer;
 }
 
+.status-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.status-update-button-back {
+  border-color: #b8c3c0;
+  color: #53616a;
+}
+
 .status-update-button:hover:not(:disabled) {
   background: #eef8f2;
 }

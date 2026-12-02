@@ -22,11 +22,12 @@ export const ticketSorts = ["votes", "newest", "priority"] as const;
 export type TicketSort = (typeof ticketSorts)[number];
 
 /**
- * Technicians may only advance a ticket one stage at a time and never close it; the owner
- * confirms completion.
+ * Technicians may move a ticket one stage forward or back (ADR-021), but never into or out of
+ * `COMPLETED`; the owner confirms completion.
  */
 export function canTechnicianChangeStatus(from: TicketStatus, to: TicketStatus): boolean {
-  return to !== "COMPLETED" && ticketStatuses.indexOf(to) === ticketStatuses.indexOf(from) + 1;
+  const step = ticketStatuses.indexOf(to) - ticketStatuses.indexOf(from);
+  return from !== "COMPLETED" && to !== "COMPLETED" && Math.abs(step) === 1;
 }
 
 /** Only the ticket's creator confirms completion, and only once a technician has resolved it. */

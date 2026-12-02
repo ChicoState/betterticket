@@ -293,7 +293,7 @@ describe("TicketDetail", () => {
     );
 
     await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByRole("button", { name: /Move to/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Move/ })).not.toBeInTheDocument();
   });
 
   it("shows the current priority editor only to technicians", async () => {
@@ -429,16 +429,52 @@ describe("TicketDetail", () => {
     expect(screen.getByRole("button", { name: "Save priority" })).toBeDisabled();
   });
 
-  it.each(["RESOLVED", "COMPLETED"])(
-    "does not show a status control for a %s ticket",
-    async (status) => {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ...ticket, status })));
-      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+  it.each([
+    ["OPEN", null, "Move to Under review"],
+    ["UNDER_REVIEW", "Move back to Open", "Move to In progress"],
+    ["IN_PROGRESS", "Move back to Under review", "Move to Resolved"],
+    ["RESOLVED", "Move back to In progress", null],
+    ["COMPLETED", null, null]
+  ])("offers technicians the right moves for a %s ticket", async (status, back, forward) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ...ticket, status })));
+    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
 
-      await screen.findByRole("heading", { level: 1 });
-      expect(screen.queryByRole("button", { name: /Move to/ })).not.toBeInTheDocument();
-    }
-  );
+    await screen.findByRole("heading", { level: 1 });
+    expect(
+      screen.queryAllByRole("button", { name: /^Move/ }).map((button) => button.textContent)
+    ).toEqual([back, forward].filter(Boolean));
+  });
+
+  it("moves a ticket back one stage", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/vote"))
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      if (url === "/api/technicians") {
+        return Promise.resolve(jsonResponse({ technicians: [] }));
+      }
+      if (init?.method === "PATCH") {
+        return Promise.resolve(jsonResponse({ ...ticket, status: "IN_PROGRESS" }));
+      }
+      return Promise.resolve(jsonResponse({ ...ticket, status: "RESOLVED" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Move back to In progress" }));
+
+    expect(await screen.findByText("Ticket status updated to In progress.")).toBeInTheDocument();
+    expect(screen.getByText("In progress", { selector: ".status-badge" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move back to Under review" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Move to Resolved" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${ticketId}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "IN_PROGRESS" })
+    });
+  });
 
   it("updates the timeline after a technician advances the ticket", async () => {
     const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {

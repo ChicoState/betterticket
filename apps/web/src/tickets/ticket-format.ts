@@ -58,6 +58,17 @@ export function getNextProgressStatus(status: TicketStatus): TicketStatus | null
   return nextStage ?? null;
 }
 
+/**
+ * The stage a technician may move the ticket back to, or null. A completed ticket stays with its
+ * owner, so it has none.
+ */
+export function getPreviousProgressStatus(status: TicketStatus): TicketStatus | null {
+  if (status === "COMPLETED") {
+    return null;
+  }
+  return ticketProgress[ticketProgress.indexOf(status) - 1] ?? null;
+}
+
 export function formatCreatedAt(createdAt: string): string {
   const date = new Date(createdAt);
 

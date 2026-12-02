@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR-018](018-require-sign-in.md) removes signed-out ticket creation and replies; signed-out visitors
+can still read `PUBLIC` tickets.
 
 ## Date
 

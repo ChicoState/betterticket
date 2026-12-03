@@ -53,4 +53,4 @@ not rewritten.
 Issue #78 extends the original creation-and-sorting feature with manual
 technician reassignment of the existing priority column. It adds no priority
 levels, migration, history, notification, automatic escalation, or AI-based
-classification. See [ADR-015](../decisions/015-technician-managed-ticket-priority.md).
+classification. See [ADR-016](../decisions/016-technician-managed-ticket-priority.md).

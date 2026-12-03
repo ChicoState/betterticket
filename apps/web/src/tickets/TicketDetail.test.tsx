@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TicketDetail } from "./TicketDetail.js";
@@ -315,6 +315,7 @@ describe("TicketDetail", () => {
       if (url.endsWith("/vote"))
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") {
         return Promise.resolve(
           jsonResponse({
@@ -327,7 +328,9 @@ describe("TicketDetail", () => {
       return Promise.resolve(jsonResponse(ticket));
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
 
     fireEvent.change(await screen.findByRole("combobox", { name: "Ticket priority" }), {
       target: { value: "LOW" }
@@ -356,15 +359,21 @@ describe("TicketDetail", () => {
       if (url.endsWith("/vote"))
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") return update;
       return Promise.resolve(jsonResponse(ticket));
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    // Finish the initial load and mount effects before interacting with the editor.
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
 
     const select = await screen.findByRole("combobox", { name: "Ticket priority" });
     fireEvent.change(select, { target: { value: "LOW" } });
     const save = screen.getByRole("button", { name: "Save priority" });
+    expect(select).toHaveValue("LOW");
+    expect(save).toBeEnabled();
     fireEvent.click(save);
     fireEvent.click(save);
 
@@ -383,6 +392,7 @@ describe("TicketDetail", () => {
       if (url.endsWith("/vote"))
         return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
       if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
       if (url.endsWith("/priority") && init?.method === "PATCH") {
         return Promise.resolve(
           jsonResponse({ error: { code: "INTERNAL_ERROR", message: "Request failed" } }, 500)
@@ -391,7 +401,9 @@ describe("TicketDetail", () => {
       return Promise.resolve(jsonResponse(ticket));
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
 
     fireEvent.change(await screen.findByRole("combobox", { name: "Ticket priority" }), {
       target: { value: "LOW" }

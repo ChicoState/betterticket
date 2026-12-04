@@ -24,7 +24,7 @@ repository query before `LIMIT`.
 
 Priority is creation-only; it does not change status or technician assignment.
 
-> **Amended by ADR-016:** ticket creation remains user-controlled, while
+> **Amended by ADR-019:** ticket creation remains user-controlled, while
 > authenticated technicians may subsequently change the same stored priority.
 
 ## Alternatives Considered

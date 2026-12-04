@@ -160,7 +160,7 @@ export function TicketReplies({
                       {reply.endorsements.length > 0 ? (
                         <span className="endorsed-badge">Endorsed by IT</span>
                       ) : null}{" "}
-                      Suggested{" "}
+                      <span>Suggested by {reply.createdByName ?? "Anonymous"}</span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>
@@ -195,7 +195,7 @@ export function TicketReplies({
                 {comments.map((reply) => (
                   <li className="reply" key={reply.id}>
                     <p className="ticket-meta">
-                      Replied{" "}
+                      <span>Comment by {reply.createdByName ?? "Anonymous"}</span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>
@@ -241,9 +241,11 @@ export function TicketReplies({
                 <div className="field">
                   <label htmlFor="reply-body">Your reply</label>
                   <p className="field-hint" id="reply-body-hint">
-                    {visibility === "PUBLIC"
-                      ? "Replies are anonymous and publicly visible. You can reply without an account."
-                      : "Replies are anonymous to other visitors and visible to everyone allowed to view this ticket."}
+                    {currentUser
+                      ? `${currentUser.name} will be shown with this reply.`
+                      : visibility === "PUBLIC"
+                        ? "Replies posted while signed out are shown as Anonymous and publicly visible."
+                        : "Replies posted while signed out are shown as Anonymous to everyone allowed to view this ticket."}
                   </p>
                   <textarea
                     id="reply-body"

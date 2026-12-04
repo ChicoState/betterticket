@@ -148,6 +148,23 @@ export const ticketResponseSchema = {
 
 export const ticketListLimit = 100;
 
+export interface TicketHistory {
+  tickets: Ticket[];
+}
+
+export const ticketHistoryResponseSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["tickets"],
+  properties: {
+    tickets: {
+      type: "array",
+      maxItems: ticketListLimit,
+      items: ticketResponseSchema
+    }
+  }
+} as const;
+
 export interface TicketList {
   tickets: Array<
     Ticket & { votes: { upvotes: number; downvotes: number; userVote: -1 | 1 | null } }
@@ -299,6 +316,7 @@ export interface Reply {
   ticketId: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -335,6 +353,7 @@ export const replyResponseSchema = {
     "ticketId",
     "kind",
     "body",
+    "createdByName",
     "createdAt",
     "endorsements",
     "upvotes",
@@ -349,6 +368,7 @@ export const replyResponseSchema = {
     ticketId: { type: "string", format: "uuid" },
     kind: { type: "string", enum: replyKinds },
     body: { type: "string" },
+    createdByName: { type: ["string", "null"] },
     createdAt: { type: "string", format: "date-time" },
     endorsements: { type: "array", items: endorsementResponseSchema }
   }

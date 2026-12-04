@@ -465,6 +465,7 @@ describe("TicketDetail", () => {
       id: "0b9d7c58-0a55-4d0c-8a44-0d3f5f3f9a01",
       kind: "SOLUTION",
       body: "Reinstall the driver.",
+      createdByName: "Uma User",
       createdAt: "2026-10-28T18:30:00.000Z",
       endorsements: [],
       upvotes: 0,

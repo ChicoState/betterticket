@@ -277,6 +277,27 @@ export async function listTickets(
   return body.tickets;
 }
 
+export async function listTicketHistory(): Promise<Ticket[]> {
+  const response = await fetch("/api/tickets/history");
+
+  if (!response.ok) {
+    throw new Error("Ticket history failed");
+  }
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("tickets" in body) ||
+    !Array.isArray(body.tickets) ||
+    !body.tickets.every(isTicket)
+  ) {
+    throw new Error("Ticket history returned an invalid response");
+  }
+
+  return body.tickets;
+}
+
 export function ticketPath(id: string): string {
   return `/tickets/${encodeURIComponent(id)}`;
 }
@@ -389,6 +410,7 @@ export interface Reply extends VoteState {
   id: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -422,6 +444,7 @@ function isReply(value: unknown): value is Reply {
     typeof reply.id === "string" &&
     replyKinds.includes(reply.kind as ReplyKind) &&
     typeof reply.body === "string" &&
+    (typeof reply.createdByName === "string" || reply.createdByName === null) &&
     typeof reply.createdAt === "string" &&
     Array.isArray(reply.endorsements) &&
     reply.endorsements.every(isEndorsement)

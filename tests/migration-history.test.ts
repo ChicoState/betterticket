@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,19 @@ interface MigrationJournal {
 const migrationsDirectory = resolve(import.meta.dirname, "../apps/api/drizzle");
 
 describe("released migration history", () => {
+  it("keeps journal indices, timestamps, and migration references consistent", () => {
+    const { entries } = JSON.parse(
+      readFileSync(resolve(migrationsDirectory, "meta/_journal.json"), "utf8")
+    ) as MigrationJournal;
+
+    expect(entries.map(({ idx }) => idx)).toEqual(entries.map((_, index) => index));
+    expect(new Set(entries.map(({ tag }) => tag)).size).toBe(entries.length);
+    for (const [index, entry] of entries.entries()) {
+      expect(existsSync(resolve(migrationsDirectory, `${entry.tag}.sql`))).toBe(true);
+      if (index > 0) expect(entry.when).toBeGreaterThan(entries[index - 1]!.when);
+    }
+  });
+
   it("keeps the ticket replies migration immutable", () => {
     const journal = JSON.parse(
       readFileSync(resolve(migrationsDirectory, "meta/_journal.json"), "utf8")

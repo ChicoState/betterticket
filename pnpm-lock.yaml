@@ -98,8 +98,8 @@ importers:
         specifier: ^10.1.8
         version: 10.1.9
       "@fastify/rate-limit":
-        specifier: ^11.2.1
-        version: 11.2.1
+        specifier: ^11.3.0
+        version: 11.3.0
       argon2:
         specifier: ^0.45.2
         version: 0.45.2
@@ -1290,10 +1290,10 @@ packages:
         integrity: sha512-zv07Y9GEuDsJPegZoDFd4SDWaZOW8N2pa0GSrYmKpId/tjt1Hgo3BjZBVjdVpfVrHaA+Qv5jawtS2O50J5xM9g==
       }
 
-  "@fastify/rate-limit@11.2.1":
+  "@fastify/rate-limit@11.3.0":
     resolution:
       {
-        integrity: sha512-uTQjii3tJUnb6ZyEMcunuvKE3FDKNZEaPpxdyWADDgthHnUV1swdvwuiZfi3DDDgxm1iBrhOkQ/w0yDBQ8qJtA==
+        integrity: sha512-n+gmOdTRReRA+UGI/cPAvG4bW4FCDLofInXNkTX42/rkMPy/8ii8LsLWHUU1KC+jJRdBtOD9Zs+Js8168eS/4A==
       }
 
   "@grpc/grpc-js@1.14.4":
@@ -5288,7 +5288,7 @@ snapshots:
       "@fastify/forwarded": 3.0.2
       ipaddr.js: 2.5.0
 
-  "@fastify/rate-limit@11.2.1":
+  "@fastify/rate-limit@11.3.0":
     dependencies:
       "@lukeed/ms": 2.0.2
       fastify-plugin: 6.0.0

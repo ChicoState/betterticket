@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AccountMenu, type AccountSession } from "./auth/AccountMenu.js";
 import { AuthGateway } from "./auth/AuthGateway.js";
 import { getCurrentUser, logout } from "./auth/auth-api.js";
+import { safeReturnPath, signInHref } from "./auth/return-path.js";
 import { NotificationPane } from "./notifications/NotificationPane.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
 import { TicketDetail } from "./tickets/TicketDetail.js";
@@ -57,6 +58,11 @@ function readPage(pathname: string): Page {
   return path === newTicketPath ? { type: "new" } : { type: "login" };
 }
 
+/** Where the gateway sends a visitor once they are signed in. */
+function returnPathAfterSignIn(): string {
+  return safeReturnPath(new URLSearchParams(window.location.search).get("next"));
+}
+
 function decodeTicketId(ticketId: string): string {
   try {
     return decodeURIComponent(ticketId);
@@ -103,7 +109,7 @@ export function App() {
 
   useEffect(() => {
     if (page.type === "login" && session?.type === "authenticated") {
-      window.history.replaceState({}, "", ticketListPath);
+      window.history.replaceState({}, "", returnPathAfterSignIn());
       refreshLocation((current) => current + 1);
     }
   }, [page.type, session]);
@@ -167,15 +173,25 @@ export function App() {
         <main className="form-page">
           <section className="form-panel" aria-labelledby="page-title">
             <h1 id="page-title">Create a ticket</h1>
-            <TicketForm
-              currentUser={session?.type === "authenticated" ? session.user : null}
-              onTitleChange={setDraftTitle}
-            />
+            {session === null ? (
+              <p className="list-message" role="status">
+                Loading…
+              </p>
+            ) : session.type === "anonymous" ? (
+              <p className="list-message">
+                <a href={signInHref(newTicketPath)}>Sign in</a> to create a ticket. You can still{" "}
+                <a href={ticketListPath}>browse existing tickets</a> without an account.
+              </p>
+            ) : (
+              <TicketForm onTitleChange={setDraftTitle} />
+            )}
           </section>
 
-          <div className="form-sidebar">
-            <TicketSuggestions title={draftTitle} />
-          </div>
+          {session?.type === "authenticated" ? (
+            <div className="form-sidebar">
+              <TicketSuggestions title={draftTitle} />
+            </div>
+          ) : null}
         </main>
       ) : page.type === "list" ? (
         <main className="tickets-page">
@@ -194,7 +210,7 @@ export function App() {
           <TicketList currentUser={session?.type === "authenticated" ? session.user : null} />
         </main>
       ) : (
-        <AuthGateway onAuthenticated={() => window.location.assign(ticketListPath)} />
+        <AuthGateway onAuthenticated={() => window.location.assign(returnPathAfterSignIn())} />
       )}
 
       <footer>

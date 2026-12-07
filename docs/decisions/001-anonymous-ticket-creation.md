@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. Signed-out ticket creation is superseded by [ADR-018](018-require-sign-in.md): creating a ticket now
+requires an account.
 
 ## Date
 

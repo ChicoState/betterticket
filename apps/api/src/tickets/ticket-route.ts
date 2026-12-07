@@ -1,6 +1,6 @@
 import { ticketVoteRoutes } from "./ticket-vote-route.js";
 import { replyVoteRoutes } from "./reply-vote-route.js";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 
 import type { AiAnalysisRepository } from "../ai/ai-analysis-repository.js";
 import {
@@ -29,7 +29,8 @@ import {
   storeAttachments
 } from "../attachments/attachment-upload.js";
 import type { ValidatedAttachment } from "../attachments/attachment-validation.js";
-import { sessionCookieName } from "../auth/auth-contract.js";
+
+import { sessionCookieName, type AuthenticatedUser } from "../auth/auth-contract.js";
 import type { AuthRepository } from "../auth/auth-repository.js";
 import { requireTechnician } from "../auth/require-technician.js";
 import {
@@ -53,6 +54,7 @@ import {
   ticketParamsSchema,
   ticketResponseSchema,
   updateTicketReplyStatusBodySchema,
+  updateTicketPriorityBodySchema,
   updateTicketStatusBodySchema,
   type ApiError,
   type CreateReplyInput,
@@ -70,6 +72,7 @@ import {
   type TicketListQuery,
   type TicketParams,
   type UpdateTicketReplyStatusInput,
+  type UpdateTicketPriorityInput,
   type UpdateTicketStatusInput
 } from "./ticket-contract.js";
 import type {
@@ -117,6 +120,21 @@ async function currentUser(
   return token ? authRepository.findUserBySession(token) : null;
 }
 
+const authenticationRequired: ApiError = {
+  error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
+};
+
+/** Users resolved by a write route's session check, so its handler reuses the same lookup. */
+const sessionUsers = new WeakMap<FastifyRequest, AuthenticatedUser>();
+
+function sessionUser(request: FastifyRequest): AuthenticatedUser {
+  const user = sessionUsers.get(request);
+  if (!user) {
+    throw new Error("A write route ran without its session check");
+  }
+  return user;
+}
+
 function toReply(reply: ReplyRecord, viewer: TicketViewer | null): Reply {
   return {
     id: reply.id,
@@ -160,6 +178,15 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
   await app.register(replyVoteRoutes, { authRepository, ticketRepository });
   await app.register(ticketVoteRoutes, { authRepository, ticketRepository });
 
+  /** Runs before body and parameter validation so signed-out callers learn nothing about input. */
+  async function requireSession(request: FastifyRequest, reply: FastifyReply) {
+    const user = await currentUser(request, authRepository);
+    if (!user) {
+      return reply.status(401).send(authenticationRequired);
+    }
+    sessionUsers.set(request, user);
+  }
+
   app.post<{ Body: CreateTicketInput; Reply: Ticket | ApiError }>(
     "/api/tickets",
     {
@@ -173,15 +200,9 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
         }
       },
       preValidation: async (request, reply) => {
-        if (!request.isMultipart()) {
+        await requireSession(request, reply);
+        if (reply.sent || !request.isMultipart()) {
           return;
-        }
-
-        const user = await currentUser(request, authRepository);
-        if (!user) {
-          return reply.status(401).send({
-            error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
-          });
         }
 
         try {
@@ -214,13 +235,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
       }
     },
     async (request, reply) => {
-      const user = await currentUser(request, authRepository);
+      const user = sessionUser(request);
       const input = normalizeCreateTicketInput(request.body);
-      if ((input.visibility ?? "PUBLIC") !== "PUBLIC" && !user) {
-        return reply.status(401).send({
-          error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
-        });
-      }
       const attachments =
         (request as typeof request & { validatedAttachments?: ValidatedAttachment[] })
           .validatedAttachments ?? [];
@@ -395,6 +411,44 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
             message: "Technicians can only advance a ticket one stage, up to resolved"
           }
         });
+      }
+
+      return reply.status(200).send(toTicket(result.ticket, access.user));
+    }
+  );
+
+  app.patch<{
+    Params: TicketAssignmentParams;
+    Body: UpdateTicketPriorityInput;
+    Reply: Ticket | ApiError;
+  }>(
+    "/api/tickets/:ticketId/priority",
+    {
+      schema: {
+        params: ticketAssignmentParamsSchema,
+        body: updateTicketPriorityBodySchema,
+        response: {
+          200: ticketResponseSchema,
+          400: apiErrorResponseSchema,
+          401: apiErrorResponseSchema,
+          403: apiErrorResponseSchema,
+          404: apiErrorResponseSchema,
+          500: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request, reply) => {
+      const access = await requireTechnician(authRepository, request);
+      if (access.type === "denied") {
+        return reply.status(access.statusCode).send(access.body);
+      }
+
+      const result = await ticketRepository.updatePriority(
+        request.params.ticketId,
+        request.body.priority
+      );
+      if (result.type === "ticket-not-found") {
+        return reply.status(404).send(ticketNotFound);
       }
 
       return reply.status(200).send(toTicket(result.ticket, access.user));
@@ -615,15 +669,17 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
         response: {
           201: replyResponseSchema,
           400: apiErrorResponseSchema,
+          401: apiErrorResponseSchema,
           404: apiErrorResponseSchema,
           409: apiErrorResponseSchema,
           500: apiErrorResponseSchema
         }
-      }
+      },
+      preValidation: requireSession
     },
     async (request, reply) => {
+      const viewer = sessionUser(request);
       const ticket = await ticketRepository.findById(request.params.id);
-      const viewer = await currentUser(request, authRepository);
 
       if (!ticket || !canAccessTicket(ticket, viewer)) {
         return reply.status(404).send(ticketNotFound);
@@ -633,7 +689,7 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
         ticket.id,
         request.body.body.trim(),
         request.body.kind ?? "COMMENT",
-        viewer ? { id: viewer.id, name: viewer.name } : null
+        { id: viewer.id, name: viewer.name }
       );
 
       if (result.type === "ticket-not-found") {

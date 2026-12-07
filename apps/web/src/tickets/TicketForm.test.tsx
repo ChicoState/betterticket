@@ -143,16 +143,7 @@ describe("TicketForm", () => {
       })
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(
-      <TicketForm
-        currentUser={{
-          id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
-          name: "Uma User",
-          username: "uma",
-          role: "USER"
-        }}
-      />
-    );
+    render(<TicketForm />);
 
     fillRequiredFields();
     fireEvent.click(screen.getByLabelText("Post anonymously"));
@@ -181,16 +172,7 @@ describe("TicketForm", () => {
       })
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(
-      <TicketForm
-        currentUser={{
-          id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
-          name: "Uma User",
-          username: "uma",
-          role: "USER"
-        }}
-      />
-    );
+    render(<TicketForm />);
 
     fillRequiredFields();
     const file = new File([new Uint8Array([1, 2, 3])], "screen.png", { type: "image/png" });
@@ -209,16 +191,7 @@ describe("TicketForm", () => {
   });
 
   it("accepts dropped files and lets the user remove them", () => {
-    render(
-      <TicketForm
-        currentUser={{
-          id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
-          name: "Uma User",
-          username: "uma",
-          role: "USER"
-        }}
-      />
-    );
+    render(<TicketForm />);
     const file = new File([new Uint8Array([1, 2, 3])], "dropped.png", {
       type: "image/png"
     });
@@ -232,11 +205,14 @@ describe("TicketForm", () => {
     expect(screen.queryByText("dropped.png")).not.toBeInTheDocument();
   });
 
-  it("tells anonymous visitors to sign in before attaching files", () => {
+  it("offers every visibility and attachments to the signed-in creator", () => {
     render(<TicketForm />);
 
-    expect(screen.getByText(/Sign in to attach screenshots or other files/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Choose files")).not.toBeInTheDocument();
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).toBeEnabled();
+    }
+    expect(screen.getByLabelText("Choose files")).toBeInTheDocument();
+    expect(screen.queryByText(/Sign in/)).not.toBeInTheDocument();
   });
 
   it("shows an accessible error and keeps the entered values", async () => {

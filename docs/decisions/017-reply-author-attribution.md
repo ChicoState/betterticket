@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR-018](018-require-sign-in.md) supersedes the allowance for signed-out replies; every new reply now
+has a signed-in author. Historic replies without one still display as `Anonymous`.
 
 ## Date
 

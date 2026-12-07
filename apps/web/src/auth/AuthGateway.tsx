@@ -82,7 +82,7 @@ export function AuthGateway({ onAuthenticated }: AuthGatewayProps) {
       <section className="intro" aria-labelledby="page-title">
         <p className="eyebrow">BetterTicket support</p>
         <h1 id="page-title">Get help your way.</h1>
-        <p>Sign in to your account, create a regular user account, or continue without one.</p>
+        <p>Sign in or create an account to open tickets and reply. Anyone can browse tickets.</p>
       </section>
 
       <section className="form-panel auth-panel" aria-label="Account access">
@@ -197,7 +197,7 @@ export function AuthGateway({ onAuthenticated }: AuthGatewayProps) {
         )}
 
         <p className="auth-anonymous">
-          Prefer not to sign in? <a href="/tickets">Continue anonymously</a>
+          Just looking? <a href="/tickets">Browse tickets without signing in</a>
         </p>
         <div aria-live="polite">
           {notice ? <p className="success-message">{notice}</p> : null}

@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 
-import type { AuthenticatedUser } from "../auth/auth-api.js";
 import { createTicket, ticketPath, type CreateTicketInput } from "./ticket-api.js";
 import { TicketAttachmentInput } from "./TicketAttachmentInput.js";
 
@@ -27,13 +26,13 @@ function readFormInput(form: HTMLFormElement): CreateTicketInput {
   };
 }
 
+/** Creating a ticket requires an account; App shows signed-out visitors a sign-in prompt instead. */
 interface TicketFormProps {
-  currentUser?: AuthenticatedUser | null;
   /** Called with the title as it is typed, and with an empty title when the form resets. */
   onTitleChange?: (title: string) => void;
 }
 
-export function TicketForm({ currentUser = null, onTitleChange }: TicketFormProps) {
+export function TicketForm({ onTitleChange }: TicketFormProps) {
   const [submission, setSubmission] = useState<SubmissionState>(initialState);
   const [attachments, setAttachments] = useState<File[]>([]);
 
@@ -137,20 +136,16 @@ export function TicketForm({ currentUser = null, onTitleChange }: TicketFormProp
           />
         </div>
 
-        {currentUser ? (
-          <div className="field checkbox-field">
-            <input id="post-anonymously" name="postAnonymously" type="checkbox" />
-            <label htmlFor="post-anonymously">Post anonymously</label>
-            <p className="field-hint">Your name will not appear on this public ticket.</p>
-          </div>
-        ) : null}
+        <div className="field checkbox-field">
+          <input id="post-anonymously" name="postAnonymously" type="checkbox" />
+          <label htmlFor="post-anonymously">Post anonymously</label>
+          <p className="field-hint">Your name will not appear on this public ticket.</p>
+        </div>
 
         <div className="field">
           <label htmlFor="visibility">Ticket visibility</label>
           <p className="field-hint" id="visibility-hint">
-            {currentUser
-              ? "Choose who can view and reply to this ticket."
-              : "Sign in to choose a restricted visibility. Anonymous visitors can create public tickets only."}
+            Choose who can view this ticket. Replying always requires an account.
           </p>
           <select
             id="visibility"
@@ -159,29 +154,17 @@ export function TicketForm({ currentUser = null, onTitleChange }: TicketFormProp
             defaultValue="PUBLIC"
           >
             <option value="PUBLIC">Public (Everyone)</option>
-            <option value="AUTHENTICATED" disabled={!currentUser}>
-              Logged-in Users Only
-            </option>
-            <option value="PRIVATE" disabled={!currentUser}>
-              Private (You and IT Only)
-            </option>
+            <option value="AUTHENTICATED">Logged-in Users Only</option>
+            <option value="PRIVATE">Private (You and IT Only)</option>
           </select>
           <ul className="field-hint visibility-help">
-            <li>Public: everyone can view and reply, including anonymous visitors.</li>
+            <li>Public: everyone can view; signed-in users can reply.</li>
             <li>Logged-in Users Only: signed-in users can view and reply.</li>
             <li>Private: only you and IT technicians can view and reply.</li>
           </ul>
         </div>
 
-        {currentUser ? (
-          <TicketAttachmentInput files={attachments} onChange={setAttachments} />
-        ) : (
-          <div className="field attachment-sign-in">
-            <strong>Attachments</strong>
-            <p className="field-hint">Sign in to attach screenshots or other files.</p>
-            <a href="/">Go to sign in</a>
-          </div>
-        )}
+        <TicketAttachmentInput files={attachments} onChange={setAttachments} />
 
         <button className="submit-button" type="submit">
           {isSubmitting ? "Creating ticket…" : "Create ticket"}

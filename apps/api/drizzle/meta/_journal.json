@@ -120,6 +120,13 @@
       "when": 1796169505019,
       "tag": "0015_smart_jean_grey",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796674973071,
+      "tag": "0016_flippant_mac_gargan",
+      "breakpoints": true
     }
   ]
 }

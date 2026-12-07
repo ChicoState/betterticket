@@ -4,6 +4,7 @@ import { AccountMenu, type AccountSession } from "./auth/AccountMenu.js";
 import { AuthGateway } from "./auth/AuthGateway.js";
 import { getCurrentUser, logout } from "./auth/auth-api.js";
 import { NotificationPane } from "./notifications/NotificationPane.js";
+import { ProfilePage } from "./profiles/ProfilePage.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
 import { TicketDetail } from "./tickets/TicketDetail.js";
 import { TicketForm } from "./tickets/TicketForm.js";
@@ -16,6 +17,7 @@ const newTicketPath = "/new";
 const ticketListPath = "/tickets";
 const settingsPath = "/settings";
 const historyPath = "/history";
+const profilePath = "/profile";
 
 const pageTitles = {
   login: "Welcome",
@@ -23,7 +25,8 @@ const pageTitles = {
   new: "Create a ticket",
   ticket: "Ticket details",
   settings: "Settings",
-  history: "Ticket history"
+  history: "Ticket history",
+  profile: "Edit profile"
 };
 
 type Page =
@@ -32,6 +35,7 @@ type Page =
   | { type: "new" }
   | { type: "settings" }
   | { type: "history" }
+  | { type: "profile" }
   | { type: "ticket"; ticketId: string };
 
 function readPage(pathname: string): Page {
@@ -52,6 +56,10 @@ function readPage(pathname: string): Page {
 
   if (path === historyPath) {
     return { type: "history" };
+  }
+
+  if (path === profilePath) {
+    return { type: "profile" };
   }
 
   return path === newTicketPath ? { type: "new" } : { type: "login" };
@@ -152,6 +160,20 @@ export function App() {
         </main>
       ) : page.type === "settings" ? (
         <SettingsPage session={session} />
+      ) : page.type === "profile" ? (
+        <ProfilePage
+          session={session}
+          onChanged={(profile) =>
+            setSession((current) =>
+              current?.type === "authenticated"
+                ? {
+                    type: "authenticated",
+                    user: { ...current.user, name: profile.name, avatarUrl: profile.avatarUrl }
+                  }
+                : current
+            )
+          }
+        />
       ) : page.type === "history" ? (
         <main className="tickets-page">
           <section className="tickets-intro" aria-labelledby="page-title">

@@ -73,7 +73,7 @@ describe("TicketDetail", () => {
     expect(screen.getByText("The power light flashes once.")).toBeInTheDocument();
     expect(screen.getByText("Framework Laptop 13, Fedora 42")).toBeInTheDocument();
     expect(screen.getByText("Started after an update.")).toBeInTheDocument();
-    expect(screen.getByText(/Created by Uma User/)).toBeInTheDocument();
+    expect(screen.getByText(/Created by/)).toHaveTextContent("Created by Uma User");
     expect(document.querySelector("time")).toHaveAttribute("datetime", "2026-09-28T18:00:00.000Z");
   });
 

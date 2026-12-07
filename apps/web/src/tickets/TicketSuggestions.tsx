@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { listTickets, ticketPath, ticketSearchMaxLength, type Ticket } from "./ticket-api.js";
 import { formatStatus } from "./ticket-format.js";
 
@@ -138,6 +139,10 @@ export function TicketSuggestions({ title }: TicketSuggestionsProps) {
                 {ticket.title} <span className="visually-hidden">(opens in a new tab)</span>
               </a>
               <span className="status-badge">{formatStatus(ticket.status)}</span>
+              <p className="ticket-meta">
+                Created by{" "}
+                <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
+              </p>
               <p className="ticket-excerpt">{ticket.description}</p>
             </li>
           ))}

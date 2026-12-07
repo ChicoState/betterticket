@@ -72,6 +72,18 @@ describe("PostgresTicketUpdateRepository", () => {
 
     expect(result.nextCursor).toBeNull();
     expect(result.updates).toHaveLength(2);
+    expect(
+      result.updates.find((update) => update.ticketId === owned.id)?.createdByProfile
+    ).toBeNull();
+    expect(
+      result.updates.find((update) => update.ticketId === resolved.id)?.createdByProfile
+    ).toEqual({
+      name: "owner",
+      aboutMe: null,
+      contactEmail: null,
+      contactPhone: null,
+      avatarUrl: null
+    });
     expect(result.updates).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

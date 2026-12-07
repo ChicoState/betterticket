@@ -75,8 +75,10 @@ describe("TicketList", () => {
     ).toBeInTheDocument();
     expect(within(printer).getByText("2f1c5b0e")).toBeInTheDocument();
     expect(within(printer).getByText("Jobs stay queued.")).toBeInTheDocument();
-    expect(within(printer).getByText(/Created by Terry Technician/)).toBeInTheDocument();
-    expect(within(laptop).getByText(/Created by Anonymous/)).toBeInTheDocument();
+    expect(within(printer).getByText(/Created by/)).toHaveTextContent(
+      "Created by Terry Technician"
+    );
+    expect(within(laptop).getByText(/Created by/)).toHaveTextContent("Created by Anonymous");
     expect(printer.querySelector("time")).toHaveAttribute("datetime", "2026-09-29T09:30:00.000Z");
     expect(within(printer).getByRole("link", { name: "Printer is offline" })).toHaveAttribute(
       "href",

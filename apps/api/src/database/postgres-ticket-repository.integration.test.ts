@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 
 import { createDatabase } from "./client.js";
 import { PostgresTicketRepository } from "./postgres-ticket-repository.js";
+import { PostgresProfileRepository } from "./postgres-profile-repository.js";
 import {
   ticketStatuses,
   type TicketPriority,
@@ -68,6 +69,56 @@ describe("PostgresTicketRepository", () => {
     expect(created.createdAt).toBeInstanceOf(Date);
     expect(created.updatedAt).toBeInstanceOf(Date);
     expect(created.replyStatus).toBe("OPEN");
+  });
+
+  it("projects current public profile fields into attributed tickets and replies", async () => {
+    const [owner] = await database
+      .insert(users)
+      .values({
+        name: "Original Name",
+        username: "profile-owner",
+        passwordHash: "unused",
+        role: "USER"
+      })
+      .returning();
+    if (!owner) throw new Error("User insert failed");
+    const repository = new PostgresTicketRepository(database);
+    const profileRepository = new PostgresProfileRepository(database);
+    const created = await repository.create(
+      { title: "Printer issue", description: "Pages are blank", setup: "Office printer" },
+      owner
+    );
+    await repository.createReply(created.id, "Try another cartridge", "SOLUTION", owner);
+    await profileRepository.updateOwn(owner.id, {
+      name: "New Name",
+      aboutMe: "Help desk volunteer",
+      contactEmail: "owner@example.com",
+      contactPhone: "+1 555 123 4567",
+      publishEmail: true,
+      publishPhone: false
+    });
+    const current = await repository.findById(created.id);
+    const [reply] = await repository.listRecentReplies(created.id, 10);
+    expect(current?.createdByName).toBe("New Name");
+    expect(current?.createdByProfile).toEqual({
+      name: "New Name",
+      aboutMe: "Help desk volunteer",
+      contactEmail: "owner@example.com",
+      contactPhone: null,
+      avatarUrl: null
+    });
+    expect(reply?.createdByProfile).toEqual(current?.createdByProfile);
+
+    const anonymous = await repository.create(
+      {
+        title: "Private attribution",
+        description: "Identity hidden",
+        setup: "Office printer",
+        postAnonymously: true
+      },
+      owner
+    );
+    expect((await repository.findById(anonymous.id))?.createdByProfile).toBeNull();
   });
 
   it("creates attachment metadata with its ticket and retrieves it only by matching IDs", async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { VoteControls } from "./VoteControls.js";
 import {
   listTickets,
@@ -227,7 +228,8 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
                 <p className="ticket-meta">
                   Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
                   <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time> ·
-                  Created by {ticket.createdByName ?? "Anonymous"}
+                  Created by{" "}
+                  <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
                 </p>
 
                 <p className="ticket-text ticket-excerpt">{ticket.description}</p>

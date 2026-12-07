@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { TicketReplyVote } from "./ticket_voted_solution.js";
 import {
   createReply,
@@ -160,7 +161,13 @@ export function TicketReplies({
                       {reply.endorsements.length > 0 ? (
                         <span className="endorsed-badge">Endorsed by IT</span>
                       ) : null}{" "}
-                      <span>Suggested by {reply.createdByName ?? "Anonymous"}</span>{" "}
+                      <span>
+                        Suggested by{" "}
+                        <AuthorIdentity
+                          name={reply.createdByName}
+                          profile={reply.createdByProfile}
+                        />
+                      </span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>
@@ -195,7 +202,13 @@ export function TicketReplies({
                 {comments.map((reply) => (
                   <li className="reply" key={reply.id}>
                     <p className="ticket-meta">
-                      <span>Comment by {reply.createdByName ?? "Anonymous"}</span>{" "}
+                      <span>
+                        Comment by{" "}
+                        <AuthorIdentity
+                          name={reply.createdByName}
+                          profile={reply.createdByProfile}
+                        />
+                      </span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>

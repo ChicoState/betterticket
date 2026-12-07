@@ -4,6 +4,7 @@ import { createDatabase } from "./database/client.js";
 import { PostgresAuthRepository } from "./database/postgres-auth-repository.js";
 import { PostgresNotificationRepository } from "./database/postgres-notification-repository.js";
 import { PostgresSettingsRepository } from "./database/postgres-settings-repository.js";
+import { PostgresProfileRepository } from "./database/postgres-profile-repository.js";
 import { PostgresTicketRepository } from "./database/postgres-ticket-repository.js";
 import { PostgresTicketUpdateRepository } from "./database/postgres-ticket-update-repository.js";
 
@@ -21,6 +22,7 @@ const app = buildApp({
   ticketRepository: new PostgresTicketRepository(database),
   notificationRepository: new PostgresNotificationRepository(database),
   settingsRepository: new PostgresSettingsRepository(database),
+  profileRepository: new PostgresProfileRepository(database),
   updateRepository: new PostgresTicketUpdateRepository(database),
   attachmentStorage
 });

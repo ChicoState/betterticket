@@ -56,6 +56,8 @@ import type {
   WithdrawResult
 } from "../tickets/ticket-repository.js";
 import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
+import { publicProfileSql } from "../profiles/public-profile-sql.js";
+import type { PublicProfile } from "../profiles/profile-contract.js";
 
 type Executor = Pick<NodePgDatabase, "select" | "insert" | "update" | "delete">;
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
@@ -98,7 +100,11 @@ export class PostgresTicketRepository implements TicketRepository {
 
       return {
         ...ticket,
-        createdByName: input.postAnonymously ? null : (creator?.name ?? null)
+        createdByName: input.postAnonymously ? null : (creator?.name ?? null),
+        createdByProfile:
+          input.postAnonymously || !creator
+            ? null
+            : await findPublicProfile(transaction, creator.id)
       };
     });
   }
@@ -159,7 +165,11 @@ export class PostgresTicketRepository implements TicketRepository {
         ? [relevance, ...newestFirst]
         : [relevance, ...sortOrder];
     const results = await this.database
-      .select({ ...getTableColumns(tickets), creatorName: users.name })
+      .select({
+        ...getTableColumns(tickets),
+        creatorName: users.name,
+        creatorProfile: publicProfileSql
+      })
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
       .where(and(visibilityFilter, searchFilter))
@@ -171,7 +181,11 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async listByCreator(creatorUserId: string, limit: number): Promise<TicketRecord[]> {
     const results = await this.database
-      .select({ ...getTableColumns(tickets), creatorName: users.name })
+      .select({
+        ...getTableColumns(tickets),
+        creatorName: users.name,
+        creatorProfile: publicProfileSql
+      })
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
       .where(eq(tickets.creatorUserId, creatorUserId))
@@ -286,6 +300,7 @@ export class PostgresTicketRepository implements TicketRepository {
         reply: {
           ...reply,
           createdByName: creator?.name ?? null,
+          createdByProfile: creator ? await findPublicProfile(this.database, creator.id) : null,
           endorsements: [],
           upvotes: 0,
           downvotes: 0,
@@ -308,6 +323,7 @@ export class PostgresTicketRepository implements TicketRepository {
       .select({
         ...getTableColumns(ticketReplies),
         createdByName: users.name,
+        createdByProfile: publicProfileSql,
         ...replyVoteColumns(userId)
       })
       .from(ticketReplies)
@@ -330,6 +346,7 @@ export class PostgresTicketRepository implements TicketRepository {
         .select({
           ...getTableColumns(ticketReplies),
           createdByName: users.name,
+          createdByProfile: publicProfileSql,
           ...replyVoteColumns(technicianId)
         })
         .from(ticketReplies)
@@ -640,7 +657,11 @@ function escapeLikePattern(term: string): string {
 
 async function findTicket(executor: Executor, id: string): Promise<TicketRecord | null> {
   const [ticket] = await executor
-    .select({ ...getTableColumns(tickets), creatorName: users.name })
+    .select({
+      ...getTableColumns(tickets),
+      creatorName: users.name,
+      creatorProfile: publicProfileSql
+    })
     .from(tickets)
     .leftJoin(users, eq(tickets.creatorUserId, users.id))
     .where(eq(tickets.id, id))
@@ -726,15 +747,31 @@ async function withEndorsements(
 }
 
 function toTicketRecord(
-  ticket: typeof tickets.$inferSelect & { creatorName: string | null }
+  ticket: typeof tickets.$inferSelect & {
+    creatorName: string | null;
+    creatorProfile: PublicProfile | null;
+  }
 ): TicketRecord {
-  const { creatorName, ...ticketRecord } = ticket;
+  const { creatorName, creatorProfile, ...ticketRecord } = ticket;
 
   return {
     ...ticketRecord,
     creatorUserId: ticket.creatorUserId,
-    createdByName: ticket.isAnonymous ? null : creatorName
+    createdByName: ticket.isAnonymous ? null : creatorName,
+    createdByProfile: ticket.isAnonymous ? null : creatorProfile
   };
+}
+
+async function findPublicProfile(
+  executor: Executor,
+  userId: string
+): Promise<PublicProfile | null> {
+  const [row] = await executor
+    .select({ profile: publicProfileSql })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.profile ?? null;
 }
 
 function replyVoteColumns(userId?: string) {

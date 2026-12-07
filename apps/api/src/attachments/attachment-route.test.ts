@@ -101,6 +101,9 @@ class FakeTicketRepository implements TicketRepository {
   async assignTechnician() {
     return { type: "ticket-not-found" as const };
   }
+  async updatePriority() {
+    return { type: "ticket-not-found" as const };
+  }
   async updateStatus() {
     return { type: "ticket-not-found" as const };
   }

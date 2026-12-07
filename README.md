@@ -1,6 +1,6 @@
 # BetterTicket
 
-BetterTicket is a public ticketing web application. It supports anonymous ticket creation, viewing, and replies through a React frontend and Fastify API, plus signed-in ticket attachments, authenticated ticket and reply voting, a minimal provisioned-user login, technician assignment, technician-managed ticket priority and progress status, ticket status notifications, an active-ticket update panel, per-user notification settings, and suggested solutions that IT technicians can endorse. Ticket data, votes, and attachment metadata are stored in PostgreSQL; attachment content is stored in S3-compatible object storage.
+BetterTicket is a public ticketing web application. Anyone can browse and read public tickets through a React frontend and Fastify API; creating tickets and replying require an account. It also supports signed-in ticket attachments, authenticated ticket and reply voting, a minimal provisioned-user login, technician assignment, technician-managed ticket priority and progress status, ticket status notifications, an active-ticket update panel, per-user notification settings, and suggested solutions that IT technicians can endorse. Ticket data, votes, and attachment metadata are stored in PostgreSQL; attachment content is stored in S3-compatible object storage.
 
 ## Repository map
 
@@ -68,17 +68,17 @@ BetterTicket is a public ticketing web application. It supports anonymous ticket
 
 ## Ticket creation baseline
 
-Anonymous visitors can submit a title, issue description, setup details, and optional additional information. `POST /api/tickets` validates the request, rejects unknown fields, and stores the ticket with a generated UUID, `OPEN` status, and timestamps. See [the feature spec](docs/specs/ticket-creation.md) and [ADR-001](docs/decisions/001-anonymous-ticket-creation.md) for scope and rationale.
+Signed-in users can submit a title, issue description, setup details, and optional additional information; signed-out visitors see a sign-in prompt at `/new`, and `POST /api/tickets` returns `401` without a session. `POST /api/tickets` validates the request, rejects unknown fields, and stores the ticket with a generated UUID, `OPEN` status, and timestamps. See [the feature spec](docs/specs/ticket-creation.md) and [ADR-001](docs/decisions/001-anonymous-ticket-creation.md) and [ADR-018](docs/decisions/018-require-sign-in.md) for scope and rationale.
 
 ## Ticket attachments
 
 Signed-in users can add as many as five screenshots or other supported files while creating a ticket by choosing files or dropping them below the visibility control. The server accepts PNG, JPEG, WebP, GIF, PDF, UTF-8 text/log, DOCX, XLSX, and PPTX files; each file is limited to 10 MiB and all files together to 25 MiB. Attachment content is inspected instead of trusting the browser-provided MIME type, and macro-enabled Office documents are rejected. The ticket and all attachment metadata are created atomically; uploaded objects are removed if persistence fails.
 
-Attachments inherit the ticket's visibility. Images are previewed on the ticket page, while every attachment has an authenticated download route protected by the same ticket-access check. Anonymous ticket creation still uses the existing JSON API and does not accept files. See [the attachment spec](docs/specs/ticket-attachments.md), [implementation plan](docs/plans/ticket-attachments.md), and [ADR-014](docs/decisions/014-ticket-attachment-storage-and-access.md).
+Attachments inherit the ticket's visibility. Images are previewed on the ticket page, while every attachment has an authenticated download route protected by the same ticket-access check. See [the attachment spec](docs/specs/ticket-attachments.md), [implementation plan](docs/plans/ticket-attachments.md), and [ADR-014](docs/decisions/014-ticket-attachment-storage-and-access.md).
 
 ## Ticket viewer baseline
 
-The anonymous ticket list is at `/tickets`, each ticket opens at `/tickets/:id`, and the ticket form lives at `/new`. `GET /api/tickets` returns the 100 most recently created tickets as `{ "tickets": [...] }`, and `GET /api/tickets/:id` returns one ticket or a `404`. Everything a visitor submits is publicly visible. See [the feature spec](docs/specs/ticket-viewer.md) and [ADR-002](docs/decisions/002-anonymous-ticket-viewing.md) for scope and rationale.
+The ticket list is at `/tickets` and needs no account, each ticket opens at `/tickets/:id`, and the ticket form lives at `/new`. `GET /api/tickets` returns the 100 most recently created tickets as `{ "tickets": [...] }`, and `GET /api/tickets/:id` returns one ticket or a `404`. Everything a visitor submits is publicly visible. See [the feature spec](docs/specs/ticket-viewer.md) and [ADR-002](docs/decisions/002-anonymous-ticket-viewing.md) for scope and rationale.
 
 ## Ticket history
 
@@ -120,7 +120,7 @@ Signed-in users can open **Settings** from the account menu (`/settings`) to sav
 
 ## Ticket replies baseline
 
-Each ticket page shows its replies, oldest first, with a form for adding one without signing in. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters. Replies from signed-in accounts show the account's display name; signed-out, historical, and deleted-account replies display as `Anonymous`. The API derives attribution from the server-side session and exposes no creator ID or username. See [the feature spec](docs/specs/ticket-replies.md) and [ADR-017](docs/decisions/017-reply-author-attribution.md) for scope and rationale.
+Each ticket page shows its replies, oldest first, to anyone who can view the ticket. Signed-in users get a form for adding one; signed-out visitors get a sign-in link that returns to the ticket. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters and returns `401` without a session. Replies show the author's display name; historical signed-out and deleted-account replies display as `Anonymous`. The API derives attribution from the server-side session and exposes no creator ID or username. See [the feature spec](docs/specs/ticket-replies.md), [ADR-017](docs/decisions/017-reply-author-attribution.md), and [ADR-018](docs/decisions/018-require-sign-in.md) for scope and rationale.
 
 ## Suggested solutions and endorsements
 
@@ -181,8 +181,9 @@ See [the IT accounts spec](docs/specs/it-accounts.md) and [ADR-006](docs/decisio
 
 ## Public registration and login
 
-The homepage (`/`) lets a visitor sign in, create a regular-user account, or continue anonymously
-to `/tickets`. `POST /api/users` creates only `USER` accounts; it never accepts a role from the
+The homepage (`/`) lets a visitor sign in, create a regular-user account, or browse `/tickets`
+without signing in. Sign-in links elsewhere carry a `next` path; after signing in, the visitor
+returns there when it is a same-origin path, and to `/tickets` otherwise. `POST /api/users` creates only `USER` accounts; it never accepts a role from the
 browser. Technician (IT) accounts are created with `pnpm user:create` or promoted with `pnpm user:set-role`. New accounts return to
 the login form rather than creating a session automatically. See [the feature spec](docs/specs/public-registration-and-login.md) and [ADR-004](docs/decisions/004-public-regular-user-registration.md).
 

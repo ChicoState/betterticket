@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver issue #30 as the first BetterTicket product slice. An anonymous visitor can describe a problem, submit it, and receive confirmation only after the ticket has been stored in PostgreSQL. A signed-in visitor can publish under their display name or choose to post anonymously.
+Deliver issue #30 as the first BetterTicket product slice. A signed-in visitor can describe a problem, submit it, and receive confirmation only after the ticket has been stored in PostgreSQL. They can publish under their display name or choose to post anonymously. Since [ADR-018](../decisions/018-require-sign-in.md), `POST /api/tickets` returns `401 AUTHENTICATION_REQUIRED` without a session, and `/new` shows signed-out visitors a sign-in prompt.
 
 ## Contract
 
@@ -66,7 +66,7 @@ export interface CreateTicketInput {
 
 ## Success Criteria
 
-- A visitor can submit the four approved fields without signing in.
+- A signed-in visitor can submit the four approved fields; a signed-out request is rejected with `401`.
 - A signed-in visitor can choose whether their display name or `Anonymous` appears publicly.
 - The ticket is stored in PostgreSQL with server-generated ID, status, and timestamps.
 - Invalid or oversized input is rejected without a database write.

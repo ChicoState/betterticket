@@ -2,7 +2,7 @@
 
 ## Objective
 
-Let the person who submitted a ticket and the technicians working on it hold a conversation on the ticket's page. Public tickets continue to accept signed-out replies. Signed-in replies show the session user's display name, while signed-out and historical replies display as `Anonymous`; see [ADR-017](../decisions/017-reply-author-attribution.md).
+Let the person who submitted a ticket and the technicians working on it hold a conversation on the ticket's page. Anyone allowed to view a ticket can read its replies, but posting requires a signed-in account ([ADR-018](../decisions/018-require-sign-in.md)). Replies show the author's display name, while historical replies without an author display as `Anonymous`; see [ADR-017](../decisions/017-reply-author-attribution.md).
 
 ## Contract
 
@@ -20,14 +20,14 @@ A reply has this shape:
 }
 ```
 
-`createdByName` is the signed-in creator's current display name or `null` for a signed-out,
-historical, or deleted creator. The API never accepts or exposes a reply creator ID or username.
+`createdByName` is the creator's current display name or `null` for a historical signed-out or
+deleted creator. The API never accepts or exposes a reply creator ID or username.
 
 `GET /api/tickets/:id/replies` returns `200` with `{ "replies": [] }` only when the current viewer
 can access the ticket. Replies are ordered oldest first and limited to the 200 most recent for the
-ticket. Posting follows the same visibility rule: public tickets allow anonymous replies,
-authenticated tickets allow any signed-in user, and private tickets allow only the creator and
-technicians.
+ticket. Posting requires a session and returns `401 AUTHENTICATION_REQUIRED` without one, before the
+ticket is looked up. Signed-in posting follows the same visibility rule: public and authenticated
+tickets allow any signed-in user, and private tickets allow only the creator and technicians.
 
 `POST /api/tickets/:id/replies` accepts `{ "body": "..." }` and returns `201` with the stored reply. `body` is required, must contain a non-whitespace character, and is at most 5,000 characters; surrounding whitespace is trimmed before storage. Unknown fields are rejected.
 
@@ -37,7 +37,7 @@ Posting a reply does not change the ticket's progress status or `updatedAt`. Rep
 
 ## Pages
 
-`/tickets/:id` shows a "Replies" section below the ticket with loading, empty, error-with-retry, and populated states, followed by a form with one "Your reply" field. Each reply shows its creator's display name or `Anonymous`. A posted reply is appended to the conversation without reloading, the field is cleared, and the result is announced. A failed post keeps the draft and shows an error. The section is not shown when the ticket is missing or failed to load.
+`/tickets/:id` shows a "Replies" section below the ticket with loading, empty, error-with-retry, and populated states, followed by a form with one "Your reply" field for signed-in users, or a sign-in link that returns to the ticket for signed-out visitors. Each reply shows its creator's display name or `Anonymous`. A posted reply is appended to the conversation without reloading, the field is cleared, and the result is announced. A failed post keeps the draft and shows an error. The section is not shown when the ticket is missing or failed to load.
 
 ## Tech Stack and Structure
 
@@ -52,13 +52,14 @@ Unchanged from [ticket creation](ticket-creation.md). Replies are stored in a ne
 ## Boundaries
 
 - Always: derive attribution from the server-side session, render reply text through React, keep the response bounded, validate at the route, and keep database errors out of responses.
-- Ask first: require authentication, add per-reply anonymous posting or author roles, editing or deletion, notifications, attachments, or status changes on reply.
+- Ask first: add per-reply anonymous posting or author roles, editing or deletion, notifications, attachments, or status changes on reply.
 - Never: accept a browser-supplied author or role, expose creator IDs or usernames, or expose fields that are not in the reply contract.
 
 ## Success Criteria
 
 - A visitor can read a ticket's replies, oldest first, without signing in.
-- A visitor can post a reply and see it in the conversation immediately and after a reload.
+- A signed-in user can post a reply and see it in the conversation immediately and after a reload.
+- A signed-out visitor is asked to sign in instead of being shown the reply form.
 - Blank and oversized replies are rejected and never stored.
 - Loading, empty, failed loads, and failed posts are reported accessibly.
 - Quality, coverage, build, migration, and smoke checks pass.

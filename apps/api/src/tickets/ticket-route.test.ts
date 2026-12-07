@@ -268,7 +268,34 @@ describe("POST /api/tickets", () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
-  it("creates an anonymous ticket with normalized input", async () => {
+  it.each(["PUBLIC", "AUTHENTICATED", "PRIVATE"] as const)(
+    "rejects %s ticket creation without a session",
+    async (visibility) => {
+      const repository = new FakeTicketRepository();
+      const app = buildApp({
+        authRepository,
+        ticketRepository: repository,
+        notificationRepository,
+        settingsRepository: unusedSettingsRepository,
+        logger: false
+      });
+      apps.push(app);
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/tickets",
+        payload: { title: "Issue", description: "Details", setup: "Setup", visibility }
+      });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toEqual({
+        error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
+      });
+      expect(repository.created).toHaveLength(0);
+    }
+  );
+
+  it("checks the session before validating the ticket", async () => {
     const repository = new FakeTicketRepository();
     const app = buildApp({
       authRepository,
@@ -282,6 +309,29 @@ describe("POST /api/tickets", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/tickets",
+      headers: { cookie: "betterticket_session=expired-session" },
+      payload: { title: "   " }
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(repository.created).toHaveLength(0);
+  });
+
+  it("creates a ticket with normalized input", async () => {
+    const repository = new FakeTicketRepository();
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
       payload: {
         title: "  Laptop will not start  ",
         description: "  The power light flashes once.  ",
@@ -308,12 +358,12 @@ describe("POST /api/tickets", () => {
       additionalInformation: "Started after an update.",
       status: "OPEN",
       replyStatus: "OPEN",
-      canManageReplyStatus: false,
+      canManageReplyStatus: true,
       priority: "MEDIUM",
       visibility: "PUBLIC",
       canReply: true,
       assignedTechnicianId: null,
-      createdByName: null,
+      createdByName: "Uma User",
       createdAt: "2026-09-28T18:00:00.000Z",
       updatedAt: "2026-09-28T18:00:00.000Z"
     });
@@ -365,6 +415,7 @@ describe("POST /api/tickets", () => {
       const response = await app.inject({
         method: "POST",
         url: "/api/tickets",
+        headers: { cookie: "betterticket_session=user-session" },
         payload: {
           title: "Laptop will not start",
           description: "The power light flashes once.",
@@ -393,6 +444,7 @@ describe("POST /api/tickets", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
       payload: {
         title: "Laptop will not start",
         description: "The power light flashes once.",
@@ -461,6 +513,7 @@ describe("POST /api/tickets", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
       payload
     });
 
@@ -488,6 +541,7 @@ describe("POST /api/tickets", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
       payload: {
         title: "Laptop will not start",
         description: "The power light flashes once.",
@@ -528,6 +582,7 @@ describe("POST /api/tickets", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
       payload: {
         title: "Laptop will not start",
         description: "The power light flashes once.",
@@ -1072,27 +1127,6 @@ describe("ticket visibility authorization", () => {
     ).toBe(404);
   });
 
-  it("rejects restricted ticket creation without a session", async () => {
-    const repository = new FakeTicketRepository();
-    const app = buildApp({
-      authRepository,
-      ticketRepository: repository,
-      notificationRepository,
-      settingsRepository: unusedSettingsRepository,
-      logger: false
-    });
-    apps.push(app);
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/tickets",
-      payload: { title: "Private", description: "Details", setup: "Setup", visibility: "PRIVATE" }
-    });
-
-    expect(response.statusCode).toBe(401);
-    expect(repository.created).toHaveLength(0);
-  });
-
   it("protects private replies with the same owner and technician rule", async () => {
     const repository = new FakeTicketRepository([privateTicket]);
     const app = buildApp({
@@ -1116,7 +1150,7 @@ describe("ticket visibility authorization", () => {
       payload: { body: "I can reply" }
     });
 
-    expect(anonymousReply.statusCode).toBe(404);
+    expect(anonymousReply.statusCode).toBe(401);
     expect(ownerReply.statusCode).toBe(201);
   });
 });
@@ -2182,12 +2216,35 @@ describe("ticket replies", () => {
   });
 
   describe("POST /api/tickets/:id/replies", () => {
-    it("creates an anonymous reply with a trimmed body", async () => {
+    it.each([
+      ["no session", {}],
+      ["an unknown session", { cookie: "betterticket_session=expired-session" }]
+    ])("requires a session without looking up the ticket (%s)", async (_name, headers) => {
+      const repository = new FakeTicketRepository([storedTicket]);
+      const findById = vi.spyOn(repository, "findById");
+
+      const response = await build(repository).inject({
+        method: "POST",
+        url: repliesUrl,
+        headers,
+        payload: { body: "Reply" }
+      });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toEqual({
+        error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
+      });
+      expect(findById).not.toHaveBeenCalled();
+      expect(repository.createdReplies).toEqual([]);
+    });
+
+    it("creates a reply with a trimmed body", async () => {
       const repository = new FakeTicketRepository([storedTicket]);
 
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload: { body: "  Yes, same result with a second charger.  " }
       });
 
@@ -2197,7 +2254,10 @@ describe("ticket replies", () => {
           ticketId: storedTicket.id,
           body: "Yes, same result with a second charger.",
           kind: "COMMENT",
-          creator: null
+          creator: {
+            id: "bb97588e-0e8b-49e1-980b-4b9207121898",
+            name: "Uma User"
+          }
         }
       ]);
       expect(response.json()).toEqual({
@@ -2205,7 +2265,7 @@ describe("ticket replies", () => {
         ticketId: storedTicket.id,
         kind: "COMMENT",
         body: "Yes, same result with a second charger.",
-        createdByName: null,
+        createdByName: "Uma User",
         upvotes: 0,
         downvotes: 0,
         userVote: null,
@@ -2220,6 +2280,7 @@ describe("ticket replies", () => {
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload: { body: "Reinstall the driver.", kind: "SOLUTION" }
       });
 
@@ -2229,7 +2290,10 @@ describe("ticket replies", () => {
           ticketId: storedTicket.id,
           body: "Reinstall the driver.",
           kind: "SOLUTION",
-          creator: null
+          creator: {
+            id: "bb97588e-0e8b-49e1-980b-4b9207121898",
+            name: "Uma User"
+          }
         }
       ]);
       expect(response.json()).toMatchObject({ kind: "SOLUTION", endorsements: [] });
@@ -2269,6 +2333,7 @@ describe("ticket replies", () => {
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload: { body: "Reinstall the driver.", kind: "SOLUTION" }
       });
 
@@ -2291,6 +2356,7 @@ describe("ticket replies", () => {
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload
       });
 
@@ -2305,6 +2371,7 @@ describe("ticket replies", () => {
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload: { body: "Reply" }
       });
 
@@ -2336,6 +2403,7 @@ describe("ticket replies", () => {
       const response = await build(repository).inject({
         method: "POST",
         url: repliesUrl,
+        headers: { cookie: "betterticket_session=user-session" },
         payload: { body: "Reply" }
       });
 

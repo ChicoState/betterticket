@@ -1,4 +1,4 @@
-# ADR-018: Exclude Owner-Authored Replies from the Owner Update Panel
+# ADR-020: Exclude Owner-Authored Replies from the Owner Update Panel
 
 ## Status
 

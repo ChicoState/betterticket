@@ -165,6 +165,17 @@ export class TicketStatusUpdateError extends Error {
   }
 }
 
+export class TicketPriorityUpdateError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | undefined
+  ) {
+    super(message);
+    this.name = "TicketPriorityUpdateError";
+  }
+}
+
 export function isTicketStatus(value: unknown): value is TicketStatus {
   return typeof value === "string" && ticketStatuses.includes(value as TicketStatus);
 }
@@ -311,6 +322,86 @@ export async function getTicket(id: string): Promise<Ticket | null> {
   return body;
 }
 
+export interface AiAnalysis {
+  summary: string;
+  category: string;
+  possibleCauses: string[];
+  troubleshootingSteps: string[];
+  possibleSolutions: string[];
+  technicianAssistanceReason: string;
+  generatedAt: string;
+}
+
+export interface AiAnalysisResponse {
+  status: "AVAILABLE" | "UNAVAILABLE";
+  analysis: AiAnalysis | null;
+  feedback: {
+    helpfulCount: number;
+    notHelpfulCount: number;
+    userFeedback: boolean | null;
+  };
+}
+
+function isAiAnalysis(value: unknown): value is AiAnalysis {
+  if (typeof value !== "object" || value === null) return false;
+  const analysis = value as Record<string, unknown>;
+  const isStringArray = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === "string");
+  return (
+    typeof analysis.summary === "string" &&
+    typeof analysis.category === "string" &&
+    isStringArray(analysis.possibleCauses) &&
+    isStringArray(analysis.troubleshootingSteps) &&
+    isStringArray(analysis.possibleSolutions) &&
+    typeof analysis.technicianAssistanceReason === "string" &&
+    typeof analysis.generatedAt === "string"
+  );
+}
+
+function isAiAnalysisResponse(value: unknown): value is AiAnalysisResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const body = value as Record<string, unknown>;
+  const feedback = body.feedback;
+  const feedbackRecord =
+    typeof feedback === "object" && feedback !== null
+      ? (feedback as Record<string, unknown>)
+      : null;
+  return (
+    (body.status === "AVAILABLE" || body.status === "UNAVAILABLE") &&
+    (body.analysis === null || isAiAnalysis(body.analysis)) &&
+    feedbackRecord !== null &&
+    typeof feedbackRecord.helpfulCount === "number" &&
+    typeof feedbackRecord.notHelpfulCount === "number" &&
+    (feedbackRecord.userFeedback === null || typeof feedbackRecord.userFeedback === "boolean")
+  );
+}
+
+export async function getAiAnalysis(ticketId: string): Promise<AiAnalysisResponse> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis`);
+  if (!response.ok) throw new Error("AI analysis lookup failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI analysis returned an invalid response");
+  return body;
+}
+
+export async function submitAiFeedback(
+  ticketId: string,
+  helped: boolean
+): Promise<AiAnalysisResponse> {
+  const response = await fetch(
+    `/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis/feedback`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ helped })
+    }
+  );
+  if (!response.ok) throw new Error("AI feedback submission failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI feedback returned an invalid response");
+  return body;
+}
+
 function isApiError(value: unknown): value is { error: { code?: unknown; message?: unknown } } {
   if (typeof value !== "object" || value === null || !("error" in value)) {
     return false;
@@ -355,6 +446,29 @@ export async function updateTicketStatus(ticketId: string, status: TicketStatus)
   const body: unknown = await response.json();
   if (!isTicket(body)) {
     throw new Error("Ticket status update returned an invalid response");
+  }
+
+  return body;
+}
+
+export async function updateTicketPriority(
+  ticketId: string,
+  priority: TicketPriority
+): Promise<Ticket> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/priority`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ priority })
+  });
+
+  if (!response.ok) {
+    const { code, message } = await readApiError(response, "Ticket priority update failed");
+    throw new TicketPriorityUpdateError(message, response.status, code);
+  }
+
+  const body: unknown = await response.json();
+  if (!isTicket(body)) {
+    throw new Error("Ticket priority update returned an invalid response");
   }
 
   return body;

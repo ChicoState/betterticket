@@ -186,6 +186,41 @@ describe("PostgresTicketUpdateRepository", () => {
     });
   });
 
+  it("reflects priority edits in history and updates without altering reply ownership or activity", async () => {
+    const owner = await insertUser("priority-owner");
+    const technician = await insertUser("priority-tech", "TECHNICIAN");
+    const ticket = await ticketRepository.create(
+      {
+        title: "Priority integration",
+        description: "Offline",
+        setup: "Desk",
+        visibility: "PRIVATE"
+      },
+      owner
+    );
+    await database
+      .update(tickets)
+      .set({ createdAt: new Date("2026-01-01T00:00:00Z") })
+      .where(eq(tickets.id, ticket.id));
+    await ticketRepository.createReply(ticket.id, "Check the cable", "SOLUTION", technician);
+    const details = await updateRepository.getDetails(owner.id, ticket.id);
+    expect(details?.solutions).toEqual([
+      expect.objectContaining({ body: "Check the cable", createdByName: technician.name })
+    ]);
+
+    await ticketRepository.updatePriority(ticket.id, "HIGH");
+
+    expect(await ticketRepository.listByCreator(owner.id, 100)).toEqual([
+      expect.objectContaining({ id: ticket.id, priority: "HIGH", creatorUserId: owner.id })
+    ]);
+    expect((await updateRepository.listActive(owner.id, { limit: 20 })).updates).toEqual([
+      expect.objectContaining({ ticketId: ticket.id, priority: "HIGH", hasStatusChange: false })
+    ]);
+    expect(await updateRepository.getDetails(owner.id, ticket.id)).toEqual(details);
+    expect(await ticketRepository.listByCreator(technician.id, 100)).toEqual([]);
+    expect(await updateRepository.getDetails(technician.id, ticket.id)).toBeNull();
+  });
+
   it("groups unseen details and keeps notification read state independent", async () => {
     const owner = await insertUser("owner");
     const technician = await insertUser("tech", "TECHNICIAN");

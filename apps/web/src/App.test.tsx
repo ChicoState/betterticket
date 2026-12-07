@@ -3,6 +3,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.js";
 
+function stubSignedInFetch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) =>
+      Promise.resolve(
+        path === "/api/sessions/current"
+          ? new Response(
+              JSON.stringify({
+                id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
+                name: "Uma User",
+                username: "uma",
+                role: "USER"
+              }),
+              { status: 200, headers: { "content-type": "application/json" } }
+            )
+          : new Response(JSON.stringify({ tickets: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" }
+            })
+      )
+    )
+  );
+}
+
 describe("App", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -32,7 +56,7 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Get help your way." })
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue anonymously" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Browse tickets without signing in" })).toHaveAttribute(
       "href",
       "/tickets"
     );
@@ -63,6 +87,26 @@ describe("App", () => {
         )
       )
     );
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Submitted tickets" })
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/tickets");
+  });
+
+  it("returns a signed-in visitor from the gateway to the requested page", async () => {
+    stubSignedInFetch();
+    window.history.pushState({}, "", "/?next=%2Fnew");
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Create ticket" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/new");
+  });
+
+  it("ignores a return page on another site", async () => {
+    stubSignedInFetch();
+    window.history.pushState({}, "", "/?next=%2F%2Fevil.example");
     render(<App />);
 
     expect(
@@ -207,11 +251,29 @@ describe("App", () => {
     expect(fetch).toHaveBeenCalledWith("/api/tickets/history");
   });
 
-  it("shows the ticket form at /new", () => {
+  it("asks signed-out visitors to sign in before creating a ticket", async () => {
     window.history.pushState({}, "", "/new");
     render(<App />);
 
-    expect(screen.getByRole("button", { name: "Create ticket" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/?next=%2Fnew"
+    );
+    expect(screen.getByRole("link", { name: "browse existing tickets" })).toHaveAttribute(
+      "href",
+      "/tickets"
+    );
+    expect(screen.queryByRole("button", { name: "Create ticket" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Already solved?" })).not.toBeInTheDocument();
+  });
+
+  it("shows the ticket form at /new", async () => {
+    stubSignedInFetch();
+    window.history.pushState({}, "", "/new");
+    render(<App />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    expect(await screen.findByRole("button", { name: "Create ticket" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New ticket" })).toHaveAttribute(
       "aria-current",
       "page"
@@ -221,10 +283,13 @@ describe("App", () => {
   });
 
   it("suggests similar tickets beside the form as the title is typed", async () => {
+    stubSignedInFetch();
     window.history.pushState({}, "", "/new");
     render(<App />);
 
-    expect(screen.getByRole("heading", { level: 2, name: "Already solved?" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Already solved?" })
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Printer offline" } });
 
@@ -234,7 +299,7 @@ describe("App", () => {
     expect(await screen.findByText("No similar tickets found.")).toBeInTheDocument();
   });
 
-  it("shows a single ticket at /tickets/:id", async () => {
+  it("shows a single ticket at /tickets/:id to signed-out visitors", async () => {
     const ticket = {
       id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
       title: "Laptop will not start",
@@ -253,10 +318,12 @@ describe("App", () => {
       "fetch",
       vi.fn((url: string) =>
         Promise.resolve(
-          new Response(JSON.stringify(url.endsWith("/replies") ? { replies: [] } : ticket), {
-            status: 200,
-            headers: { "content-type": "application/json" }
-          })
+          url === "/api/sessions/current"
+            ? new Response(null, { status: 401 })
+            : new Response(JSON.stringify(url.endsWith("/replies") ? { replies: [] } : ticket), {
+                status: 200,
+                headers: { "content-type": "application/json" }
+              })
         )
       )
     );
@@ -268,7 +335,8 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/api/tickets/cc04d84c-9aee-4d35-8af3-999d861aaed6");
     expect(screen.getByRole("link", { name: "← All tickets" })).toHaveAttribute("href", "/tickets");
-    expect(await screen.findByRole("button", { name: "Post reply" })).toBeInTheDocument();
+    expect(await screen.findByText(/to reply to this ticket/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Post reply" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tickets" })).not.toHaveAttribute("aria-current");
   });
 

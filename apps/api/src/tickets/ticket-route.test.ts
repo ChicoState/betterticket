@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../app.js";
+import type {
+  AiAnalysisRecord,
+  AiAnalysisRepository,
+  AiFeedbackSummary
+} from "../ai/ai-analysis-repository.js";
+import type { AiAnalysisContent, AiAnalysisProvider } from "../ai/ai-provider.js";
 import {
   canOwnerCompleteTicket,
   canTechnicianChangeStatus,
@@ -260,6 +266,42 @@ const unusedSettingsRepository: SettingsRepository = {
     throw new Error("not used");
   }
 };
+
+class FakeAiAnalysisRepository implements AiAnalysisRepository {
+  saved: Array<{ ticketId: string; content: AiAnalysisContent | null }> = [];
+  feedback: AiFeedbackSummary = { helpfulCount: 0, notHelpfulCount: 0, userFeedback: null };
+  record: AiAnalysisRecord | null = null;
+
+  async findByTicketId(): Promise<{
+    analysis: AiAnalysisRecord | null;
+    feedback: AiFeedbackSummary;
+  }> {
+    return { analysis: this.record, feedback: this.feedback };
+  }
+
+  async save(ticketId: string, content: AiAnalysisContent | null): Promise<void> {
+    this.saved.push({ ticketId, content });
+    this.record = {
+      ticketId,
+      status: content ? "AVAILABLE" : "UNAVAILABLE",
+      content,
+      generatedAt: new Date("2026-09-28T18:00:00.000Z")
+    };
+  }
+
+  async setFeedback(
+    _ticketId: string,
+    _userId: string,
+    helped: boolean
+  ): Promise<AiFeedbackSummary> {
+    this.feedback = {
+      helpfulCount: helped ? 1 : 0,
+      notHelpfulCount: helped ? 0 : 1,
+      userFeedback: helped
+    };
+    return this.feedback;
+  }
+}
 
 describe("POST /api/tickets", () => {
   const apps: Array<ReturnType<typeof buildApp>> = [];
@@ -598,6 +640,164 @@ describe("POST /api/tickets", () => {
         message: "The ticket request could not be completed"
       }
     });
+  });
+
+  it("persists best-effort AI analysis without changing the ticket status", async () => {
+    const repository = new FakeTicketRepository();
+    const aiRepository = new FakeAiAnalysisRepository();
+    const provider: AiAnalysisProvider = {
+      generate: vi.fn().mockResolvedValue({
+        summary: "The laptop does not start.",
+        category: "Startup issue",
+        possibleCauses: ["Power delivery problem"],
+        troubleshootingSteps: ["Try a known-good charger"],
+        possibleSolutions: ["Ask IT to inspect the power path"],
+        technicianAssistanceReason: "Escalate if it stays unresponsive."
+      })
+    };
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      aiAnalysisProvider: provider,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { title: "Laptop", description: "It will not start.", setup: "Laptop" }
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: "OPEN" });
+    expect(aiRepository.saved[0]?.content?.summary).toBe("The laptop does not start.");
+  });
+
+  it("keeps ticket creation successful when AI generation fails", async () => {
+    const repository = new FakeTicketRepository();
+    const aiRepository = new FakeAiAnalysisRepository();
+    const provider: AiAnalysisProvider = {
+      generate: vi.fn().mockRejectedValue(new Error("provider unavailable"))
+    };
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      aiAnalysisProvider: provider,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { title: "Laptop", description: "It will not start.", setup: "Laptop" }
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: "OPEN" });
+    expect(aiRepository.saved[0]?.content).toBeNull();
+  });
+});
+
+describe("AI analysis routes", () => {
+  const apps: Array<ReturnType<typeof buildApp>> = [];
+  const privateTicket: TicketRecord = {
+    id: ticketId,
+    title: "Private laptop issue",
+    description: "It will not start.",
+    setup: "Laptop",
+    additionalInformation: null,
+    status: "OPEN",
+    priority: "MEDIUM",
+    visibility: "PRIVATE",
+    creatorUserId: "bb97588e-0e8b-49e1-980b-4b9207121898",
+    assignedTechnicianId: null,
+    createdByName: "Uma User",
+    createdAt: new Date("2026-09-28T18:00:00.000Z"),
+    updatedAt: new Date("2026-09-28T18:00:00.000Z")
+  };
+
+  afterEach(async () => {
+    await Promise.all(apps.splice(0).map((app) => app.close()));
+  });
+
+  function createAiApp(aiRepository: FakeAiAnalysisRepository) {
+    const repository = new FakeTicketRepository([privateTicket]);
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+    return app;
+  }
+
+  it("denies analysis to a user who cannot access the ticket", async () => {
+    const app = createAiApp(new FakeAiAnalysisRepository());
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${ticketId}/ai-analysis`,
+      headers: { cookie: "betterticket_session=other-user-session" }
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("allows technicians to review analysis and authenticated users to submit feedback", async () => {
+    const aiRepository = new FakeAiAnalysisRepository();
+    aiRepository.record = {
+      ticketId,
+      status: "AVAILABLE",
+      content: {
+        summary: "It will not start.",
+        category: "Startup issue",
+        possibleCauses: ["Power delivery problem"],
+        troubleshootingSteps: ["Try a known-good charger"],
+        possibleSolutions: ["Ask IT to inspect the power path"],
+        technicianAssistanceReason: "Escalate if it stays unresponsive."
+      },
+      generatedAt: new Date("2026-09-28T18:00:00.000Z")
+    };
+    const app = createAiApp(aiRepository);
+
+    const technicianResponse = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${ticketId}/ai-analysis`,
+      headers: { cookie: "betterticket_session=technician-session" }
+    });
+    expect(technicianResponse.statusCode).toBe(200);
+    expect(technicianResponse.json()).toMatchObject({ status: "AVAILABLE" });
+
+    const feedbackResponse = await app.inject({
+      method: "POST",
+      url: `/api/tickets/${ticketId}/ai-analysis/feedback`,
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { helped: true }
+    });
+    expect(feedbackResponse.statusCode).toBe(200);
+    expect(feedbackResponse.json()).toMatchObject({ feedback: { userFeedback: true } });
+  });
+
+  it("requires authentication before accepting feedback", async () => {
+    const app = createAiApp(new FakeAiAnalysisRepository());
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/tickets/${ticketId}/ai-analysis/feedback`,
+      payload: { helped: true }
+    });
+
+    expect(response.statusCode).toBe(401);
   });
 });
 

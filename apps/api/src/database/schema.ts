@@ -27,6 +27,7 @@ export const userRole = pgEnum("user_role", ["USER", "TECHNICIAN"]);
 export const ticketPriority = pgEnum("ticket_priority", ["LOW", "MEDIUM", "HIGH"]);
 export const ticketVisibility = pgEnum("ticket_visibility", ["PUBLIC", "AUTHENTICATED", "PRIVATE"]);
 export const replyKind = pgEnum("reply_kind", ["SOLUTION", "COMMENT"]);
+export const aiAnalysisStatus = pgEnum("ai_analysis_status", ["AVAILABLE", "UNAVAILABLE"]);
 
 export const users = pgTable("users", {
   id: uuid().defaultRandom().primaryKey(),
@@ -198,4 +199,34 @@ export const ticketVotes = pgTable(
     uniqueIndex("ticket_votes_ticket_user_idx").on(table.ticketId, table.userId),
     check("ticket_votes_value_check", sql`${table.value} in (-1, 1)`)
   ]
+);
+
+export const ticketAiAnalyses = pgTable("ticket_ai_analyses", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => tickets.id, { onDelete: "cascade" }),
+  status: aiAnalysisStatus().notNull(),
+  summary: text(),
+  category: varchar({ length: 120 }),
+  possibleCauses: text("possible_causes").array(),
+  troubleshootingSteps: text("troubleshooting_steps").array(),
+  possibleSolutions: text("possible_solutions").array(),
+  technicianAssistanceReason: text("technician_assistance_reason"),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+export const ticketAiFeedback = pgTable(
+  "ticket_ai_feedback",
+  {
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    helped: boolean().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [unique("ticket_ai_feedback_ticket_user_unique").on(table.ticketId, table.userId)]
 );

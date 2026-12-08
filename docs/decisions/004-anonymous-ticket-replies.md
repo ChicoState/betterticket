@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. Signed-out replies are superseded by [ADR-018](018-require-sign-in.md): replying now requires an
+account. Signed-out reading of replies is unchanged.
 
 ## Date
 

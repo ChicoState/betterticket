@@ -9,10 +9,11 @@ describe("AuthGateway", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lets a visitor continue anonymously", () => {
+  it("lets a visitor browse tickets without signing in", () => {
     render(<AuthGateway onAuthenticated={vi.fn()} />);
 
-    expect(screen.getByRole("link", { name: "Continue anonymously" })).toHaveAttribute(
+    expect(screen.queryByText(/Continue anonymously/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse tickets without signing in" })).toHaveAttribute(
       "href",
       "/tickets"
     );

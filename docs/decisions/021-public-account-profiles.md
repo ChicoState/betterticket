@@ -1,4 +1,4 @@
-# ADR-018: Publish Opted-In Account Profile Details
+# ADR-021: Publish Opted-In Account Profile Details
 
 ## Status
 

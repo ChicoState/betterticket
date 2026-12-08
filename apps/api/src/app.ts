@@ -10,6 +10,8 @@ import {
 
 import { authRoutes } from "./auth/auth-route.js";
 import type { AuthRepository } from "./auth/auth-repository.js";
+import type { AiAnalysisRepository } from "./ai/ai-analysis-repository.js";
+import type { AiAnalysisProvider } from "./ai/ai-provider.js";
 import type { NotificationRepository } from "./notifications/notification-repository.js";
 import { notificationRoutes } from "./notifications/notification-route.js";
 import type { SettingsRepository } from "./settings/settings-repository.js";
@@ -27,6 +29,8 @@ import type { ProfileRepository } from "./profiles/profile-repository.js";
 interface BuildAppOptions {
   authRepository: AuthRepository;
   ticketRepository: TicketRepository;
+  aiAnalysisRepository?: AiAnalysisRepository;
+  aiAnalysisProvider?: AiAnalysisProvider | null;
   notificationRepository: NotificationRepository;
   settingsRepository: SettingsRepository;
   profileRepository?: ProfileRepository;
@@ -38,6 +42,8 @@ interface BuildAppOptions {
 export function buildApp({
   authRepository,
   ticketRepository,
+  aiAnalysisRepository,
+  aiAnalysisProvider,
   notificationRepository,
   settingsRepository,
   profileRepository,
@@ -118,7 +124,13 @@ export function buildApp({
   void app.register(multipart);
   void app.register(rateLimit, { global: false });
   void app.register(authRoutes, { authRepository });
-  void app.register(ticketRoutes, { authRepository, ticketRepository, attachmentStorage });
+  void app.register(ticketRoutes, {
+    authRepository,
+    ticketRepository,
+    aiAnalysisRepository,
+    aiAnalysisProvider,
+    attachmentStorage
+  });
   void app.register(notificationRoutes, { authRepository, notificationRepository });
   void app.register(ticketUpdateRoutes, { authRepository, updateRepository });
   void app.register(settingsRoutes, { authRepository, settingsRepository });

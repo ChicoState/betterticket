@@ -60,7 +60,7 @@ such as room or version numbers, match exactly only.
 
 Every term must match the ticket. Different terms may match in different fields or replies.
 Tickets that contain every term exactly come before tickets matched through a misspelling; within
-each group, results are ordered by `sort` (`votes`, `newest`, or `priority`) as the unfiltered list is.
+each group, results are ordered by `sort` (`votes`, `newest`, `priority`, or `popular`) as the unfiltered list is. The `popular` sort also filters to tickets with positive net votes cast or changed in the last 7 days.
 
 ### `match=any` (similar tickets)
 

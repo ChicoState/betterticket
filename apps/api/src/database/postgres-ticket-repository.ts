@@ -140,20 +140,23 @@ export class PostgresTicketRepository implements TicketRepository {
     const matches = terms.map((term) => term.matches);
     const searchFilter = search?.match === "any" ? or(...matches) : and(...matches);
     const newestFirst = [desc(tickets.createdAt), desc(tickets.id)];
+    const recentScore = sql<number>`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id} and ${ticketVotes.changedAt} >= now() - interval '7 days')`;
     const sortOrder =
       sort === "priority"
         ? [
             sql`CASE ${tickets.priority} WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END`,
             ...newestFirst
           ]
-        : sort === "votes"
-          ? [
-              desc(
-                sql`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id})`
-              ),
-              ...newestFirst
-            ]
-          : newestFirst;
+        : sort === "popular"
+          ? [desc(recentScore), ...newestFirst]
+          : sort === "votes"
+            ? [
+                desc(
+                  sql`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id})`
+                ),
+                ...newestFirst
+              ]
+            : newestFirst;
     // Best matches first: tickets containing more of the terms, and exact rather than misspelled
     // ones. A similar-ticket search has no other order; a plain search then applies the sort.
     const relevance = desc(
@@ -175,7 +178,13 @@ export class PostgresTicketRepository implements TicketRepository {
       })
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
-      .where(and(visibilityFilter, searchFilter))
+      .where(
+        and(
+          visibilityFilter,
+          searchFilter,
+          sort === "popular" && search?.match !== "any" ? sql`${recentScore} > 0` : undefined
+        )
+      )
       .orderBy(...orderBy)
       .limit(limit);
 
@@ -492,10 +501,13 @@ export class PostgresTicketRepository implements TicketRepository {
       } else {
         await transaction
           .insert(ticketVotes)
-          .values({ ticketId, userId, value })
+          .values({ ticketId, userId, value, changedAt: sql`now()` })
           .onConflictDoUpdate({
             target: [ticketVotes.ticketId, ticketVotes.userId],
-            set: { value }
+            set: {
+              value,
+              changedAt: sql`case when ${ticketVotes.value} <> ${value} then now() else ${ticketVotes.changedAt} end`
+            }
           });
       }
       const [vote] = await transaction

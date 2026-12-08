@@ -1109,6 +1109,38 @@ main {
   font-weight: 700;
 }
 
+.ticket-view-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #b7c5c2;
+  margin: 1rem 0;
+}
+
+.ticket-view-tabs button {
+  border: 0;
+  border-bottom: 0.2rem solid transparent;
+  background: transparent;
+  color: #53616a;
+  padding: 0.5rem 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ticket-view-tabs button[aria-selected="true"] {
+  border-bottom-color: #0b5967;
+  color: #0b5967;
+}
+
+.ticket-view-tabs button:focus-visible {
+  outline: 2px solid #0b5967;
+  outline-offset: 2px;
+}
+
+.ticket-popular-description {
+  margin: 0 0 1rem;
+  color: #53616a;
+}
+
 .ticket-meta {
   margin: 0.35rem 0 0;
   color: #64727a;

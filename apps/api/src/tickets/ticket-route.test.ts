@@ -98,7 +98,7 @@ class FakeTicketRepository implements TicketRepository {
   readonly created: CreateTicketInput[] = [];
   readonly creators: Array<{ id: string; name: string } | null> = [];
   readonly listLimits: number[] = [];
-  readonly listSorts: Array<"votes" | "newest" | "priority" | undefined> = [];
+  readonly listSorts: Array<"votes" | "newest" | "priority" | "popular" | undefined> = [];
   readonly historyRequests: Array<{ userId: string; limit: number }> = [];
   readonly listViewers: Array<"USER" | "TECHNICIAN" | null> = [];
   readonly listSearches: Array<TicketSearch | undefined> = [];
@@ -150,7 +150,7 @@ class FakeTicketRepository implements TicketRepository {
   async listRecent(
     limit: number,
     _viewer?: { id: string; role: "USER" | "TECHNICIAN" } | null,
-    sort?: "votes" | "newest" | "priority",
+    sort?: "votes" | "newest" | "priority" | "popular",
     search?: TicketSearch
   ): Promise<TicketRecord[]> {
     this.listLimits.push(limit);
@@ -932,6 +932,23 @@ describe("GET /api/tickets", () => {
     expect(response.statusCode).toBe(200);
     expect(repository.listLimits).toEqual([100]);
     expect(repository.listSorts).toEqual(["priority"]);
+  });
+
+  it("accepts popular sorting and passes it to the repository", async () => {
+    const repository = new FakeTicketRepository();
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({ method: "GET", url: "/api/tickets?sort=popular" });
+
+    expect(response.statusCode).toBe(200);
+    expect(repository.listSorts).toEqual(["popular"]);
   });
 
   it("ignores unknown list query parameters and rejects unknown sort values", async () => {

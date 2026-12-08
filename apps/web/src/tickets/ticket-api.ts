@@ -13,7 +13,7 @@ export interface CreateTicketInput {
 
 export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
 export type TicketPriority = (typeof ticketPriorities)[number];
-export const ticketSorts = ["votes", "newest", "priority"] as const;
+export const ticketSorts = ["votes", "newest", "priority", "popular"] as const;
 export type TicketSort = (typeof ticketSorts)[number];
 
 export const ticketVisibilities = ["PUBLIC", "AUTHENTICATED", "PRIVATE"] as const;

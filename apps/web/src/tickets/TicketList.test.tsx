@@ -100,6 +100,61 @@ describe("TicketList", () => {
     expect(screen.getByLabelText("Sort tickets")).toHaveValue("votes");
     expect(screen.getByRole("option", { name: "Most Votes" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets");
+    expect(screen.getByRole("tab", { name: "All Tickets" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  it("switches to Popular, preserves search, and restores the All Tickets sort", async () => {
+    window.history.replaceState({}, "", "/tickets?q=printer");
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ tickets }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketList />);
+
+    await screen.findAllByRole("article");
+    fireEvent.change(screen.getByLabelText("Sort tickets"), { target: { value: "priority" } });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=priority&q=printer")
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Popular" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=popular&q=printer")
+    );
+    expect(window.location.search).toBe("?q=printer&view=popular");
+    expect(screen.queryByLabelText("Sort tickets")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "All Tickets" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=priority&q=printer")
+    );
+    expect(screen.getByLabelText("Sort tickets")).toHaveValue("priority");
+    expect(window.location.search).toBe("?q=printer");
+  });
+
+  it("restores Popular from the URL and shows its empty state", async () => {
+    window.history.replaceState({}, "", "/tickets?view=popular");
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ tickets: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketList />);
+
+    expect(
+      await screen.findByText("No tickets have gained support in the last 7 days.")
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/tickets?sort=popular");
+    expect(screen.getByRole("tab", { name: "Popular" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("moves between tabs with the arrow keys", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ tickets: [] })));
+    render(<TicketList />);
+    const allTab = screen.getByRole("tab", { name: "All Tickets" });
+    allTab.focus();
+
+    fireEvent.keyDown(allTab, { key: "ArrowRight" });
+
+    expect(screen.getByRole("tab", { name: "Popular" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Popular" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("requests priority sorting when the sorting control changes", async () => {

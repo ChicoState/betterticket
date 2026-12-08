@@ -645,6 +645,99 @@ describe("PostgresTicketRepository", () => {
     expect(await titles(3)).toEqual(["High newer", "High older", "Medium newer"]);
   });
 
+  it("ranks only visible tickets with positive recent net votes before limiting", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const voters = await database
+      .insert(users)
+      .values(
+        ["one", "two", "three"].map((name) => ({
+          name,
+          username: `popular.${name}`,
+          passwordHash: "unused",
+          role: "USER" as const
+        }))
+      )
+      .returning();
+    const create = (title: string, visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") =>
+      repository.create({ title, description: "Printer issue", setup: "Printer", visibility });
+    const legacy = await create("Legacy printer");
+    const expired = await create("Expired printer");
+    const neutral = await create("Neutral printer");
+    const supported = await create("Supported printer");
+    const top = await create("Top printer");
+    const secret = await create("Secret printer", "PRIVATE");
+    const recent = new Date();
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await database.insert(ticketVotes).values([
+      { ticketId: legacy.id, userId: voters[0]!.id, value: 1 },
+      { ticketId: expired.id, userId: voters[0]!.id, value: 1, changedAt: old },
+      { ticketId: neutral.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: neutral.id, userId: voters[1]!.id, value: -1, changedAt: recent },
+      { ticketId: supported.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: top.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: top.id, userId: voters[1]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[1]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[2]!.id, value: 1, changedAt: recent }
+    ]);
+
+    expect(
+      (await repository.listRecent(10, null, "popular")).map((ticket) => ticket.title)
+    ).toEqual(["Top printer", "Supported printer"]);
+    expect((await repository.listRecent(1, null, "popular")).map((ticket) => ticket.title)).toEqual(
+      ["Top printer"]
+    );
+    expect(
+      (
+        await repository.listRecent(10, null, "popular", { terms: ["supported"], match: "all" })
+      ).map((ticket) => ticket.title)
+    ).toEqual(["Supported printer"]);
+    expect(
+      await repository.listRecent(10, null, "popular", { terms: ["legacy"], match: "all" })
+    ).toEqual([]);
+    expect(
+      (await repository.listRecent(10, null, "popular", { terms: ["legacy"], match: "any" })).map(
+        (ticket) => ticket.title
+      )
+    ).toEqual(["Legacy printer"]);
+  });
+
+  it("records vote changes without refreshing unchanged votes", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const [voter] = await database
+      .insert(users)
+      .values({ name: "Voter", username: "popular.voter", passwordHash: "unused", role: "USER" })
+      .returning();
+    const ticket = await repository.create({
+      title: "Printer",
+      description: "Issue",
+      setup: "Setup"
+    });
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await database
+      .update(ticketVotes)
+      .set({ changedAt: old })
+      .where(eq(ticketVotes.ticketId, ticket.id));
+
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    expect((await database.select().from(ticketVotes))[0]?.changedAt).toEqual(old);
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
+
+    await repository.setTicketVote(ticket.id, voter!.id, -1);
+    expect((await database.select().from(ticketVotes))[0]?.changedAt?.getTime()).toBeGreaterThan(
+      old.getTime()
+    );
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
+
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    expect((await repository.listRecent(10, null, "popular")).map((item) => item.id)).toEqual([
+      ticket.id
+    ]);
+    await repository.setTicketVote(ticket.id, voter!.id, null);
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
+  });
+
   it("persists and returns every approved ticket status", async () => {
     await database.insert(tickets).values(
       ticketStatuses.map((status, index) => ({

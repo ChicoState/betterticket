@@ -104,3 +104,9 @@ Requested by the product owner on 2026-11-09: the ticket list sorts by votes by 
 - PostgreSQL computes the order after visibility filtering and before the 100-ticket limit. Sorting in the browser was rejected because it would only see the tickets that made it under the limit.
 - The `/tickets` sort control offers "Most Votes" (default), "Newest First", and "Priority: High to Low".
 - Reply order is unchanged.
+
+## Approved Extension: Recently Popular Tickets
+
+Requested by the product owner on 2026-12-07: add an All Tickets tab (the current default list and sort control) and a Popular tab on `/tickets`. Popular lists only visible tickets whose current votes cast or changed in the last 7 days have a positive net score. Rank by that score, newest ticket, then ID before the 100-ticket limit. Add `sort=popular` to `GET /api/tickets`; preserve existing search relevance and `match=any` behavior. Keep the selected All Tickets sort when switching tabs and share Popular with `?view=popular`, preserving `q`.
+
+Record a nullable change timestamp on ticket votes. Existing votes remain undated and do not count as recent. New or changed votes receive a timestamp; repeating an unchanged vote does not refresh it, and removing a vote deletes it. The Popular tab has a dedicated empty state when no tickets qualify.

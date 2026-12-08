@@ -200,7 +200,8 @@ export const ticketVotes = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    value: integer().notNull()
+    value: integer().notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true })
   },
   (table) => [
     uniqueIndex("ticket_votes_ticket_user_idx").on(table.ticketId, table.userId),

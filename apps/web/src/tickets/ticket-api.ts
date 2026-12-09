@@ -1,3 +1,5 @@
+import { isPublicProfile, type PublicProfile } from "../profiles/profile-api.js";
+
 export interface CreateTicketInput {
   title: string;
   description: string;
@@ -11,7 +13,7 @@ export interface CreateTicketInput {
 
 export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
 export type TicketPriority = (typeof ticketPriorities)[number];
-export const ticketSorts = ["votes", "newest", "priority"] as const;
+export const ticketSorts = ["votes", "newest", "priority", "popular"] as const;
 export type TicketSort = (typeof ticketSorts)[number];
 
 export const ticketVisibilities = ["PUBLIC", "AUTHENTICATED", "PRIVATE"] as const;
@@ -150,6 +152,7 @@ export interface Ticket {
   visibility: TicketVisibility;
   canReply: boolean;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -209,6 +212,9 @@ function isTicket(value: unknown): value is Ticket {
     ticketVisibilities.includes(ticket.visibility as TicketVisibility) &&
     typeof ticket.canReply === "boolean" &&
     (typeof ticket.createdByName === "string" || ticket.createdByName === null) &&
+    (ticket.createdByProfile === undefined ||
+      ticket.createdByProfile === null ||
+      isPublicProfile(ticket.createdByProfile)) &&
     typeof ticket.createdAt === "string" &&
     typeof ticket.updatedAt === "string"
   );
@@ -540,6 +546,7 @@ export interface Reply extends VoteState {
   kind: ReplyKind;
   body: string;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -574,6 +581,9 @@ function isReply(value: unknown): value is Reply {
     replyKinds.includes(reply.kind as ReplyKind) &&
     typeof reply.body === "string" &&
     (typeof reply.createdByName === "string" || reply.createdByName === null) &&
+    (reply.createdByProfile === undefined ||
+      reply.createdByProfile === null ||
+      isPublicProfile(reply.createdByProfile)) &&
     typeof reply.createdAt === "string" &&
     Array.isArray(reply.endorsements) &&
     reply.endorsements.every(isEndorsement)

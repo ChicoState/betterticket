@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { formatCreatedAt, formatStatus } from "./ticket-format.js";
 import { listTicketHistory, ticketPath, type Ticket } from "./ticket-api.js";
 
@@ -85,6 +86,8 @@ export function TicketHistory({ currentUser }: { currentUser: AuthenticatedUser 
             <p className="ticket-meta">
               Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
               <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time>
+              {" · Created by "}
+              <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
             </p>
           </article>
         </li>

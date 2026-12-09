@@ -63,8 +63,9 @@ New `notification_settings` table (one row per user, created on first save):
 | `email_statuses` | `ticket_status[]` | default `{RESOLVED}`, not null |
 | `updated_at`     | timestamptz       | default now                    |
 
-Drizzle generates the migration, which only adds the table. Emails are never included in ticket,
-reply, notification, or session responses.
+Drizzle generates the migration, which only adds the table. Notification emails are never included
+in ticket, reply, notification, or session responses. Separately entered and explicitly published
+profile contact email is governed by [the account-profile spec](account-profiles.md).
 
 ### UI
 
@@ -130,7 +131,7 @@ bash scripts/smoke.sh
   their owner, and keep schema changes versioned.
 - Ask first: sending email (the provider, SMTP config, and the outbox/queue design are the next
   slice), email verification flows, digests, and per-ticket muting.
-- Never: accept a client-supplied user id, expose a user's email to other users or technicians,
+- Never: accept a client-supplied user id, expose a user's notification email to other users or technicians,
   log email addresses, or send email to an unverified address.
 
 ## Success Criteria

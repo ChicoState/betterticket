@@ -12,7 +12,15 @@ const summary = {
   latestActivityAt: "2026-12-01T19:00:00.000Z",
   newSolutionCount: 1,
   newCommentCount: 2,
-  hasStatusChange: true
+  hasStatusChange: true,
+  createdByName: "Uma User",
+  createdByProfile: {
+    name: "Uma User",
+    aboutMe: "Printer fan",
+    contactEmail: null,
+    contactPhone: null,
+    avatarUrl: "/api/avatars/uma"
+  }
 };
 const details = {
   ticketId,
@@ -75,6 +83,10 @@ describe("TicketUpdatePanel", () => {
     expect(screen.getByText("1 new solution")).toBeInTheDocument();
     expect(screen.getByText("2 new comments")).toBeInTheDocument();
     expect(screen.getByText("Status changed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Uma User" }).querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/avatars/uma"
+    );
   });
 
   it("shows a resolved ticket returned by the update API", async () => {
@@ -97,7 +109,7 @@ describe("TicketUpdatePanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Printer offline/ }));
 
     expect(await screen.findByText("Restart the print spooler.")).toBeInTheDocument();
-    expect(screen.getByText("Suggested by Terry Technician")).toBeInTheDocument();
+    expect(screen.getByText(/Suggested by/)).toHaveTextContent("Suggested by Terry Technician");
     expect(screen.getByText("Open → In progress")).toBeInTheDocument();
     expect(screen.getByText("2 new comments were added.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open ticket" })).toHaveAttribute(

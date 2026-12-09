@@ -1,3 +1,4 @@
+import { publicProfileResponseSchema, type PublicProfile } from "../profiles/profile-contract.js";
 import {
   apiErrorResponseSchema,
   ticketPriorities,
@@ -20,6 +21,8 @@ export interface TicketUpdateSummary {
   newSolutionCount: number;
   newCommentCount: number;
   hasStatusChange: boolean;
+  createdByName?: string | null;
+  createdByProfile?: PublicProfile | null;
 }
 
 export interface TicketUpdateList {
@@ -29,7 +32,13 @@ export interface TicketUpdateList {
 
 export interface TicketUpdateDetails {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: string }>;
+  solutions: Array<{
+    id: string;
+    body: string;
+    createdByName: string | null;
+    createdByProfile?: PublicProfile | null;
+    createdAt: string;
+  }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;
@@ -73,7 +82,9 @@ const summarySchema = {
     latestActivityAt: { type: "string", format: "date-time" },
     newSolutionCount: { type: "integer", minimum: 0 },
     newCommentCount: { type: "integer", minimum: 0 },
-    hasStatusChange: { type: "boolean" }
+    hasStatusChange: { type: "boolean" },
+    createdByName: { type: ["string", "null"] },
+    createdByProfile: { anyOf: [publicProfileResponseSchema, { type: "null" }] }
   }
 } as const;
 
@@ -125,6 +136,7 @@ export const ticketUpdateDetailsResponseSchema = {
           id: { type: "string", format: "uuid" },
           body: { type: "string" },
           createdByName: { type: ["string", "null"] },
+          createdByProfile: { anyOf: [publicProfileResponseSchema, { type: "null" }] },
           createdAt: { type: "string", format: "date-time" }
         }
       }

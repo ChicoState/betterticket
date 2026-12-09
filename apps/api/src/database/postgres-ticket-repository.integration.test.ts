@@ -231,6 +231,58 @@ describe("PostgresTicketRepository", () => {
     });
   });
 
+  it("shows the solution with the most upvotes on a public question", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const [firstVoter, secondVoter, thirdVoter] = await database
+      .insert(users)
+      .values([
+        { username: "first", name: "First", role: "TECHNICIAN", passwordHash: "unused" },
+        { username: "second", name: "Second", role: "USER", passwordHash: "unused" },
+        { username: "third", name: "Third", role: "USER", passwordHash: "unused" }
+      ])
+      .returning();
+    const ticket = await repository.create({
+      title: "Printer offline",
+      description: "Print jobs are stuck.",
+      setup: "Office printer"
+    });
+    const [firstSolution, secondSolution, comment] = await database
+      .insert(ticketReplies)
+      .values([
+        { ticketId: ticket.id, body: "Restart the printer.", kind: "SOLUTION" },
+        { ticketId: ticket.id, body: "Reconnect the printer to Wi-Fi.", kind: "SOLUTION" },
+        { ticketId: ticket.id, body: "I have this problem too.", kind: "COMMENT" }
+      ])
+      .returning();
+    await database.insert(ticketVotes).values({
+      ticketId: ticket.id,
+      userId: firstVoter.id,
+      value: 1
+    });
+    await repository.setReplyVote(ticket.id, comment.id, firstVoter.id, 1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([{ answer: null }]);
+
+    await repository.endorseReply(ticket.id, firstSolution.id, firstVoter.id, {
+      notes: null,
+      markResolved: false
+    });
+    await repository.setReplyVote(ticket.id, firstSolution.id, firstVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, firstVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, secondVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, thirdVoter.id, -1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: secondSolution.body }
+    ]);
+    expect(await repository.searchPublicSolutions("printer", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: secondSolution.body }
+    ]);
+
+    await repository.setReplyVote(ticket.id, secondSolution.id, secondVoter.id, -1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: firstSolution.body }
+    ]);
+  });
+
   it("lists the most recently created tickets first up to the limit", async () => {
     const repository = new PostgresTicketRepository(database);
     const ticket = (title: string, createdAt: string) => ({

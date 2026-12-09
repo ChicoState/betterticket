@@ -72,7 +72,7 @@ function QuestionResults({ query, related = false }: { query: string; related?: 
       <p className="common-question-status" role="status">
         {solutions.length} {solutions.length === 1 ? "question" : "questions"} found.
       </p>
-      <QuestionList solutions={solutions} />
+      <QuestionList solutions={solutions} expanded={!related} />
     </>
   );
 }

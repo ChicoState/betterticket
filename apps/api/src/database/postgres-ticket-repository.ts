@@ -94,8 +94,15 @@ export class PostgresTicketRepository implements TicketRepository {
     // Use the normalized terms as alternatives so extra words in a draft still allow a match.
     const terms = sql`replace(plainto_tsquery('english', ${query})::text, ' & ', ' | ')::tsquery`;
     const endorsementCount = sql`count(${replyEndorsements.id})`;
+    const replyUpvotes = sql`(
+      select count(*)
+      from ${ticketReplyVotes}
+      where ${ticketReplyVotes.replyId} = ${ticketReplies.id}
+        and ${ticketReplyVotes.value} = 1
+    )`;
     const confirmedAnswer = sql<string | null>`
-      CASE WHEN ${tickets.status} IN ('RESOLVED', 'COMPLETED') OR ${endorsementCount} > 0
+      CASE WHEN ${tickets.status} IN ('RESOLVED', 'COMPLETED')
+        OR ${endorsementCount} > 0 OR ${replyUpvotes} > 0
       THEN ${ticketReplies.body} END
     `;
     const questions = this.database
@@ -124,6 +131,7 @@ export class PostgresTicketRepository implements TicketRepository {
       .groupBy(tickets.id, ticketReplies.id)
       .orderBy(
         tickets.id,
+        desc(replyUpvotes),
         desc(endorsementCount),
         asc(ticketReplies.createdAt),
         asc(ticketReplies.id)

@@ -177,7 +177,7 @@ describe("App", () => {
     expect(fetch).toHaveBeenCalledWith("/api/sessions/current");
   });
 
-  it("browses endorsed answers and links to the original ticket", async () => {
+  it("shows answers immediately and links to the original ticket", async () => {
     window.history.pushState({}, "", "/common-questions");
     vi.stubGlobal(
       "fetch",
@@ -205,8 +205,7 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Common questions" })).toBeInTheDocument();
-    fireEvent.click(await screen.findByText("Wi-Fi drops"));
-    expect(screen.getByText("Reconnect to the network.")).toBeVisible();
+    expect(await screen.findByText("Reconnect to the network.")).toBeVisible();
     expect(screen.getByRole("link", { name: "View original ticket" })).toHaveAttribute(
       "href",
       "/tickets/wifi-ticket"

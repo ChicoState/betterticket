@@ -8,7 +8,8 @@ import {
   ticketPath,
   ticketSearchMaxLength,
   type ListedTicket,
-  type TicketSort
+  type TicketSort,
+  type TicketStatusFilter
 } from "./ticket-api.js";
 import {
   formatCreatedAt,
@@ -31,13 +32,17 @@ function readSearchFromLocation(): string {
   return query.trim().slice(0, ticketSearchMaxLength);
 }
 
-/** Keeps the applied search in the page URL so it survives a reload and can be shared. */
-function writeSearchToLocation(query: string) {
+function readStatusFromLocation(): TicketStatusFilter | "" {
+  const value = new URLSearchParams(window.location.search).get("status");
+  return value === "open" || value === "closed" ? value : "";
+}
+
+function writeListParameter(name: string, value: string) {
   const url = new URL(window.location.href);
-  if (query) {
-    url.searchParams.set(searchParameter, query);
+  if (value) {
+    url.searchParams.set(name, value);
   } else {
-    url.searchParams.delete(searchParameter);
+    url.searchParams.delete(name);
   }
   window.history.replaceState(window.history.state, "", url);
 }
@@ -54,13 +59,14 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
   const [load, setLoad] = useState<LoadState>({ type: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [sort, setSort] = useState<TicketSort>("votes");
+  const [status, setStatus] = useState(readStatusFromLocation);
   const [query, setQuery] = useState(readSearchFromLocation);
   const [draft, setDraft] = useState(query);
 
   useEffect(() => {
     let ignore = false;
 
-    listTickets(sort, { query }).then(
+    listTickets(sort, { query, status: status || undefined }).then(
       (tickets) => {
         if (!ignore) {
           setLoad({ type: "loaded", tickets, viewerId, query });
@@ -76,7 +82,7 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
     return () => {
       ignore = true;
     };
-  }, [attempt, sort, viewerId, query]);
+  }, [attempt, sort, viewerId, query, status]);
 
   function retry() {
     setLoad({ type: "loading" });
@@ -97,7 +103,7 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
     }
 
     const timer = window.setTimeout(() => {
-      writeSearchToLocation(draftQuery);
+      writeListParameter(searchParameter, draftQuery);
       // Replace an error at once; tickets on screen stay until the new results arrive.
       setLoad((current) => (current.type === "error" ? { type: "loading" } : current));
       setQuery(draftQuery);
@@ -112,7 +118,7 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
    */
   function applySearch(nextQuery: string) {
     setDraft(nextQuery);
-    writeSearchToLocation(nextQuery);
+    writeListParameter(searchParameter, nextQuery);
     if (nextQuery === query) {
       if (load.type === "error") {
         retry();
@@ -167,6 +173,21 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
       ) : null}
 
       <div className="ticket-sort-control">
+        <label htmlFor="ticket-status">Status</label>
+        <select
+          id="ticket-status"
+          value={status}
+          onChange={(event) => {
+            const value = event.target.value as TicketStatusFilter | "";
+            writeListParameter("status", value);
+            setLoad({ type: "loading" });
+            setStatus(value);
+          }}
+        >
+          <option value="">All tickets</option>
+          <option value="open">Open tickets</option>
+          <option value="closed">Closed tickets</option>
+        </select>
         <label htmlFor="ticket-sort">Sort tickets</label>
         <select
           id="ticket-sort"
@@ -197,7 +218,9 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
             Try different or fewer words, or <a href="/new">create a ticket</a> for your issue.
           </p>
         ) : (
-          <p className="list-message">No tickets have been submitted yet.</p>
+          <p className="list-message">
+            {status ? `No ${status} tickets found.` : "No tickets have been submitted yet."}
+          </p>
         )
       ) : (
         <ul

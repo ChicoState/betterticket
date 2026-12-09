@@ -5,7 +5,8 @@ import type {
   TicketReplyStatus,
   TicketSearch,
   TicketSort,
-  TicketStatus
+  TicketStatus,
+  TicketStatusFilter
 } from "./ticket-contract.js";
 import type { TicketVisibility } from "./ticket-contract.js";
 
@@ -142,7 +143,8 @@ export interface TicketRepository {
     limit: number,
     viewer?: TicketViewer | null,
     sort?: TicketSort,
-    search?: TicketSearch
+    search?: TicketSearch,
+    status?: TicketStatusFilter
   ): Promise<TicketRecord[]>;
   listByCreator?(creatorUserId: string, limit: number): Promise<TicketRecord[]>;
   findById(id: string): Promise<TicketRecord | null>;

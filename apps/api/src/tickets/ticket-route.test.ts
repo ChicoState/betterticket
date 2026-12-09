@@ -994,6 +994,26 @@ describe("GET /api/tickets", () => {
       expect(repository.listViewers).toEqual(["TECHNICIAN"]);
     });
 
+    it.each(["open", "closed"])(
+      "forwards status=%s with search, sort and limit",
+      async (status) => {
+        const { app, repository } = buildSearchApp();
+        const list = vi.spyOn(repository, "listRecent");
+        const response = await app.inject({
+          method: "GET",
+          url: `/api/tickets?q=printer&sort=newest&limit=1&status=${status}`
+        });
+        expect(response.statusCode).toBe(200);
+        expect(list).toHaveBeenCalledWith(
+          1,
+          null,
+          "newest",
+          { terms: ["printer"], match: "all" },
+          status
+        );
+      }
+    );
+
     it("passes a similar-ticket search and a smaller limit", async () => {
       const { app, repository } = buildSearchApp();
 
@@ -1021,6 +1041,8 @@ describe("GET /api/tickets", () => {
     it.each([
       ["a query longer than 200 characters", `q=${"a".repeat(201)}`],
       ["an unknown match mode", "q=printer&match=fuzzy"],
+      ["an unknown status category", "status=resolved"],
+      ["an empty status", "status="],
       ["a limit of zero", "limit=0"],
       ["a limit above the maximum", "limit=101"],
       ["a limit that is not a number", "limit=many"]

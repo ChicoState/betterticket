@@ -73,3 +73,11 @@ that shows similar tickets and search results.
 | Approximate matching returns unrelated tickets     | Medium | Four-letter minimum, no digits, 0.5 threshold, exact matches first.     |
 | Stale sidebar results overwrite newer ones         | Low    | Each lookup ignores its response once a newer one starts.               |
 | Following a result link discards the draft         | Low    | Sidebar result links open in a new tab.                                 |
+
+## Issue #103 — Filter the main list by progress
+
+1. Extend route validation and the repository query. Test all five progress statuses, reply
+   closure, visibility, sorting, search and limiting together.
+2. Add the URL-backed Status dropdown and client parameter. Test restoring and clearing the
+   filter, retries, empty results and overlapping requests.
+3. Verify with the repository quality gates and an isolated test database.

@@ -224,7 +224,10 @@ function isListedTicket(value: unknown): value is ListedTicket {
 
 export const ticketSearchMaxLength = 200;
 
+export type TicketStatusFilter = "open" | "closed";
+
 export interface TicketSearchOptions {
+  status?: TicketStatusFilter;
   /** Search text. Blank text lists tickets without searching. */
   query?: string;
   /** `all` finds tickets containing every word; `any` finds similar tickets, best match first. */
@@ -244,6 +247,9 @@ export function ticketListUrl(sort: TicketSort = "votes", search: TicketSearchOp
     if (search.match === "any") {
       parameters.set("match", "any");
     }
+  }
+  if (search.status) {
+    parameters.set("status", search.status);
   }
   if (search.limit !== undefined) {
     parameters.set("limit", String(search.limit));

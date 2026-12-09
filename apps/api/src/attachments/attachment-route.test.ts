@@ -131,10 +131,10 @@ class FakeAttachmentStorage implements AttachmentStorage {
     const stored = this.stored.get(objectKey);
     return stored
       ? {
-        body: Readable.from(stored.body),
-        contentLength: stored.body.length,
-        contentType: stored.contentType
-      }
+          body: Readable.from(stored.body),
+          contentLength: stored.body.length,
+          contentType: stored.contentType
+        }
       : null;
   }
 

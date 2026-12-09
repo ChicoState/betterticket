@@ -30,7 +30,8 @@ const authRepository: AuthRepository = {
     token === "valid" ? { id: ownerId, name: "Uma User", username: "uma", role: "USER" } : null,
   deleteSession: vi.fn(),
   createUser: vi.fn(),
-  setUserRole: vi.fn()
+  setUserRole: vi.fn(),
+  listTechnicians: vi.fn()
 };
 const ticketRepository = {} as TicketRepository;
 const notificationRepository = {} as NotificationRepository;

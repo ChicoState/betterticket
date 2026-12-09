@@ -49,12 +49,8 @@
           "name": "notification_settings_user_id_users_id_fk",
           "tableFrom": "notification_settings",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -152,12 +148,8 @@
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -165,12 +157,8 @@
           "name": "notifications_ticket_id_tickets_id_fk",
           "tableFrom": "notifications",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -252,12 +240,8 @@
           "name": "reply_endorsements_reply_id_ticket_replies_id_fk",
           "tableFrom": "reply_endorsements",
           "tableTo": "ticket_replies",
-          "columnsFrom": [
-            "reply_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reply_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -265,12 +249,8 @@
           "name": "reply_endorsements_technician_id_users_id_fk",
           "tableFrom": "reply_endorsements",
           "tableTo": "users",
-          "columnsFrom": [
-            "technician_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["technician_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -280,10 +260,7 @@
         "reply_endorsements_reply_id_technician_id_unique": {
           "name": "reply_endorsements_reply_id_technician_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reply_id",
-            "technician_id"
-          ]
+          "columns": ["reply_id", "technician_id"]
         }
       },
       "policies": {},
@@ -319,12 +296,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -402,12 +375,8 @@
           "name": "ticket_ai_analyses_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_ai_analyses",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -461,12 +430,8 @@
           "name": "ticket_ai_feedback_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_ai_feedback",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -474,12 +439,8 @@
           "name": "ticket_ai_feedback_user_id_users_id_fk",
           "tableFrom": "ticket_ai_feedback",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -489,10 +450,7 @@
         "ticket_ai_feedback_ticket_user_unique": {
           "name": "ticket_ai_feedback_ticket_user_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "ticket_id",
-            "user_id"
-          ]
+          "columns": ["ticket_id", "user_id"]
         }
       },
       "policies": {},
@@ -582,12 +540,8 @@
           "name": "ticket_attachments_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_attachments",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -597,9 +551,7 @@
         "ticket_attachments_object_key_unique": {
           "name": "ticket_attachments_object_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "object_key"
-          ]
+          "columns": ["object_key"]
         }
       },
       "policies": {},
@@ -679,12 +631,8 @@
           "name": "ticket_replies_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_replies",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -692,12 +640,8 @@
           "name": "ticket_replies_creator_user_id_users_id_fk",
           "tableFrom": "ticket_replies",
           "tableTo": "users",
-          "columnsFrom": [
-            "creator_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["creator_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -774,12 +718,8 @@
           "name": "ticket_reply_votes_reply_id_ticket_replies_id_fk",
           "tableFrom": "ticket_reply_votes",
           "tableTo": "ticket_replies",
-          "columnsFrom": [
-            "reply_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reply_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -787,12 +727,8 @@
           "name": "ticket_reply_votes_user_id_users_id_fk",
           "tableFrom": "ticket_reply_votes",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -837,12 +773,8 @@
           "name": "ticket_update_reads_user_id_users_id_fk",
           "tableFrom": "ticket_update_reads",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -850,12 +782,8 @@
           "name": "ticket_update_reads_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_update_reads",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -863,10 +791,7 @@
       "compositePrimaryKeys": {
         "ticket_update_reads_user_id_ticket_id_pk": {
           "name": "ticket_update_reads_user_id_ticket_id_pk",
-          "columns": [
-            "user_id",
-            "ticket_id"
-          ]
+          "columns": ["user_id", "ticket_id"]
         }
       },
       "uniqueConstraints": {},
@@ -931,12 +856,8 @@
           "name": "ticket_votes_ticket_id_tickets_id_fk",
           "tableFrom": "ticket_votes",
           "tableTo": "tickets",
-          "columnsFrom": [
-            "ticket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ticket_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -944,12 +865,8 @@
           "name": "ticket_votes_user_id_users_id_fk",
           "tableFrom": "ticket_votes",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1072,12 +989,8 @@
           "name": "tickets_creator_user_id_users_id_fk",
           "tableFrom": "tickets",
           "tableTo": "users",
-          "columnsFrom": [
-            "creator_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["creator_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1085,12 +998,8 @@
           "name": "tickets_assigned_technician_id_users_id_fk",
           "tableFrom": "tickets",
           "tableTo": "users",
-          "columnsFrom": [
-            "assigned_technician_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["assigned_technician_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1189,16 +1098,12 @@
         "users_username_unique": {
           "name": "users_username_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "username"
-          ]
+          "columns": ["username"]
         },
         "users_avatar_id_unique": {
           "name": "users_avatar_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "avatar_id"
-          ]
+          "columns": ["avatar_id"]
         }
       },
       "policies": {},
@@ -1210,72 +1115,42 @@
     "public.ai_analysis_status": {
       "name": "ai_analysis_status",
       "schema": "public",
-      "values": [
-        "AVAILABLE",
-        "UNAVAILABLE"
-      ]
+      "values": ["AVAILABLE", "UNAVAILABLE"]
     },
     "public.notification_type": {
       "name": "notification_type",
       "schema": "public",
-      "values": [
-        "STATUS_CHANGE",
-        "ASSIGNED",
-        "UNASSIGNED"
-      ]
+      "values": ["STATUS_CHANGE", "ASSIGNED", "UNASSIGNED"]
     },
     "public.reply_kind": {
       "name": "reply_kind",
       "schema": "public",
-      "values": [
-        "SOLUTION",
-        "COMMENT"
-      ]
+      "values": ["SOLUTION", "COMMENT"]
     },
     "public.ticket_priority": {
       "name": "ticket_priority",
       "schema": "public",
-      "values": [
-        "LOW",
-        "MEDIUM",
-        "HIGH"
-      ]
+      "values": ["LOW", "MEDIUM", "HIGH"]
     },
     "public.ticket_reply_status": {
       "name": "ticket_reply_status",
       "schema": "public",
-      "values": [
-        "OPEN",
-        "CLOSED"
-      ]
+      "values": ["OPEN", "CLOSED"]
     },
     "public.ticket_status": {
       "name": "ticket_status",
       "schema": "public",
-      "values": [
-        "OPEN",
-        "UNDER_REVIEW",
-        "IN_PROGRESS",
-        "RESOLVED",
-        "COMPLETED"
-      ]
+      "values": ["OPEN", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED", "COMPLETED"]
     },
     "public.ticket_visibility": {
       "name": "ticket_visibility",
       "schema": "public",
-      "values": [
-        "PUBLIC",
-        "AUTHENTICATED",
-        "PRIVATE"
-      ]
+      "values": ["PUBLIC", "AUTHENTICATED", "PRIVATE"]
     },
     "public.user_role": {
       "name": "user_role",
       "schema": "public",
-      "values": [
-        "USER",
-        "TECHNICIAN"
-      ]
+      "values": ["USER", "TECHNICIAN"]
     }
   },
   "schemas": {},

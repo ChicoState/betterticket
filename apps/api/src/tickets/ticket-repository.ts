@@ -8,6 +8,7 @@ import type {
   TicketStatus
 } from "./ticket-contract.js";
 import type { TicketVisibility } from "./ticket-contract.js";
+import type { PublicProfile } from "../profiles/profile-contract.js";
 
 export type { CreateTicketInput } from "./ticket-contract.js";
 export type { TicketPriority, TicketSearch, TicketSort } from "./ticket-contract.js";
@@ -25,6 +26,7 @@ export interface TicketRecord {
   creatorUserId: string | null;
   assignedTechnicianId: string | null;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -67,6 +69,7 @@ export interface ReplyRecord extends VoteState {
   kind: ReplyKind;
   body: string;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: Date;
   endorsements: EndorsementRecord[];
 }

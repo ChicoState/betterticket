@@ -93,6 +93,32 @@ describe("TicketSuggestions", () => {
     expect(screen.queryByRole("link", { name: /See all results/ })).not.toBeInTheDocument();
   });
 
+  it("shows an attributed ticket author's picture and contact card", async () => {
+    stubFetch({
+      tickets: [
+        {
+          ...printer,
+          createdByName: "Terry Technician",
+          createdByProfile: {
+            name: "Terry Technician",
+            aboutMe: "Campus IT",
+            contactEmail: "terry@example.com",
+            contactPhone: null,
+            avatarUrl: "/api/avatars/test-avatar"
+          }
+        }
+      ]
+    });
+    render(<TicketSuggestions title="Printer offline" />);
+    const author = await screen.findByRole("button", { name: "Terry Technician" });
+    expect(author.querySelector("img")).toHaveAttribute("src", "/api/avatars/test-avatar");
+    fireEvent.mouseEnter(author.parentElement!);
+    expect(screen.getByRole("link", { name: "terry@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:terry@example.com"
+    );
+  });
+
   it("waits for a pause in typing and looks up only the latest title", async () => {
     const fetchMock = stubFetch({ tickets: [printer] });
     const { rerender } = render(<TicketSuggestions title="Pri" />);

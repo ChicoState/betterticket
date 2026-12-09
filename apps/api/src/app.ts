@@ -23,6 +23,8 @@ import {
   type TicketUpdateRepository
 } from "./updates/ticket-update-repository.js";
 import { ticketUpdateRoutes } from "./updates/ticket-update-route.js";
+import { profileRoutes } from "./profiles/profile-route.js";
+import type { ProfileRepository } from "./profiles/profile-repository.js";
 
 interface BuildAppOptions {
   authRepository: AuthRepository;
@@ -31,6 +33,7 @@ interface BuildAppOptions {
   aiAnalysisProvider?: AiAnalysisProvider | null;
   notificationRepository: NotificationRepository;
   settingsRepository: SettingsRepository;
+  profileRepository?: ProfileRepository;
   attachmentStorage?: AttachmentStorage;
   updateRepository?: TicketUpdateRepository;
   logger?: FastifyServerOptions["logger"];
@@ -43,6 +46,7 @@ export function buildApp({
   aiAnalysisProvider,
   notificationRepository,
   settingsRepository,
+  profileRepository,
   attachmentStorage = unavailableAttachmentStorage,
   updateRepository = unavailableTicketUpdateRepository,
   logger = true
@@ -83,6 +87,7 @@ export function buildApp({
     ) {
       const isRegistration = request.method === "POST" && request.routeOptions.url === "/api/users";
       const isSettings = request.routeOptions.url?.startsWith("/api/settings") ?? false;
+      const isProfile = request.routeOptions.url?.startsWith("/api/profile") ?? false;
       return reply.status(429).send({
         error: {
           code: "RATE_LIMITED",
@@ -90,7 +95,9 @@ export function buildApp({
             ? "Too many account-creation attempts"
             : isSettings
               ? "Too many settings updates"
-              : "Too many login attempts"
+              : isProfile
+                ? "Too many profile updates"
+                : "Too many login attempts"
         }
       });
     }
@@ -127,6 +134,13 @@ export function buildApp({
   void app.register(notificationRoutes, { authRepository, notificationRepository });
   void app.register(ticketUpdateRoutes, { authRepository, updateRepository });
   void app.register(settingsRoutes, { authRepository, settingsRepository });
+  if (profileRepository) {
+    void app.register(profileRoutes, {
+      authRepository,
+      profileRepository,
+      avatarStorage: attachmentStorage
+    });
+  }
 
   return app;
 }

@@ -102,6 +102,9 @@ describe("updateTicketPriority", () => {
 });
 
 describe("ticketListUrl", () => {
+  it("requests popular sorting", () => {
+    expect(ticketListUrl("popular")).toBe("/api/tickets?sort=popular");
+  });
   it("omits default values", () => {
     expect(ticketListUrl()).toBe("/api/tickets");
     expect(ticketListUrl("votes", { query: "   ", match: "any" })).toBe("/api/tickets");

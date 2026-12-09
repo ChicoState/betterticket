@@ -12,6 +12,12 @@ interface MigrationJournal {
   }>;
 }
 
+interface MigrationSnapshot {
+  id: string;
+  prevId: string;
+  tables: Record<string, { columns: Record<string, unknown> }>;
+}
+
 const migrationsDirectory = resolve(import.meta.dirname, "../apps/api/drizzle");
 
 describe("released migration history", () => {
@@ -26,6 +32,28 @@ describe("released migration history", () => {
       expect(existsSync(resolve(migrationsDirectory, `${entry.tag}.sql`))).toBe(true);
       if (index > 0) expect(entry.when).toBeGreaterThan(entries[index - 1]!.when);
     }
+  });
+
+  it("keeps snapshots linked and includes both merged schemas", () => {
+    const { entries } = JSON.parse(
+      readFileSync(resolve(migrationsDirectory, "meta/_journal.json"), "utf8")
+    ) as MigrationJournal;
+    let previousId: string | undefined;
+    let latestSnapshot: MigrationSnapshot | undefined;
+
+    for (const [index] of entries.entries()) {
+      const filename = `${String(index).padStart(4, "0")}_snapshot.json`;
+      const snapshot = JSON.parse(
+        readFileSync(resolve(migrationsDirectory, "meta", filename), "utf8")
+      ) as MigrationSnapshot;
+      if (previousId) expect(snapshot.prevId).toBe(previousId);
+      previousId = snapshot.id;
+      latestSnapshot = snapshot;
+    }
+
+    expect(latestSnapshot?.tables["public.users"]?.columns).toHaveProperty("avatar_object_key");
+    expect(latestSnapshot?.tables).toHaveProperty("public.ticket_ai_analyses");
+    expect(latestSnapshot?.tables).toHaveProperty("public.ticket_ai_feedback");
   });
 
   it("keeps the ticket replies migration immutable", () => {

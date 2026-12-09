@@ -214,6 +214,143 @@ textarea {
   stroke-width: 1.8;
 }
 
+.account-avatar {
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.author-identity,
+.author-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  vertical-align: middle;
+}
+
+.author-identity {
+  position: relative;
+}
+
+.author-trigger {
+  width: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.2rem;
+  cursor: pointer;
+}
+
+.author-avatar {
+  display: inline-grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.author-avatar-fallback {
+  background: #dce9e6;
+  color: #175162;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.author-avatar-fallback::before {
+  content: attr(data-initial);
+}
+
+.author-card {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  width: min(19rem, 80vw);
+  max-width: none;
+  border: 1px solid #9aa6aa;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: #17212b;
+  padding: 0.9rem;
+  box-shadow: 0 0.5rem 1.5rem rgb(23 33 43 / 18%);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.author-card > * {
+  display: block;
+}
+
+.author-card > * + * {
+  margin-top: 0.35rem;
+}
+
+.author-identity-interactive.is-open .author-card {
+  display: block;
+}
+
+.profile-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.profile-form > label:not(.profile-checkbox) {
+  margin-top: 0.65rem;
+}
+
+.profile-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.profile-photo-row > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: min(100%, 18rem);
+}
+
+.profile-photo-row small {
+  color: #64727a;
+}
+
+.profile-photo {
+  display: grid;
+  width: 5.5rem;
+  height: 5.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profile-photo-fallback {
+  background: #dce9e6;
+  color: #175162;
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.profile-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.profile-checkbox input {
+  width: auto;
+}
+
 .account-it-badge {
   border-radius: 0.2rem;
   background: #0b5967;
@@ -970,6 +1107,38 @@ main {
   margin-bottom: 1rem;
   color: #53616a;
   font-weight: 700;
+}
+
+.ticket-view-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #b7c5c2;
+  margin: 1rem 0;
+}
+
+.ticket-view-tabs button {
+  border: 0;
+  border-bottom: 0.2rem solid transparent;
+  background: transparent;
+  color: #53616a;
+  padding: 0.5rem 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ticket-view-tabs button[aria-selected="true"] {
+  border-bottom-color: #0b5967;
+  color: #0b5967;
+}
+
+.ticket-view-tabs button:focus-visible {
+  outline: 2px solid #0b5967;
+  outline-offset: 2px;
+}
+
+.ticket-popular-description {
+  margin: 0 0 1rem;
+  color: #53616a;
 }
 
 .ticket-meta {

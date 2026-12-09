@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { VoteControls } from "./VoteControls.js";
 import {
   listTickets,
@@ -25,6 +26,24 @@ type LoadState =
 const searchDebounceMilliseconds = 300;
 
 const searchParameter = "q";
+const viewParameter = "view";
+type TicketView = "all" | "popular";
+
+function readViewFromLocation(): TicketView {
+  return new URLSearchParams(window.location.search).get(viewParameter) === "popular"
+    ? "popular"
+    : "all";
+}
+
+function writeViewToLocation(view: TicketView) {
+  const url = new URL(window.location.href);
+  if (view === "popular") {
+    url.searchParams.set(viewParameter, view);
+  } else {
+    url.searchParams.delete(viewParameter);
+  }
+  window.history.replaceState(window.history.state, "", url);
+}
 
 function readSearchFromLocation(): string {
   const query = new URLSearchParams(window.location.search).get(searchParameter) ?? "";
@@ -54,13 +73,14 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
   const [load, setLoad] = useState<LoadState>({ type: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [sort, setSort] = useState<TicketSort>("votes");
+  const [view, setView] = useState<TicketView>(readViewFromLocation);
   const [query, setQuery] = useState(readSearchFromLocation);
   const [draft, setDraft] = useState(query);
 
   useEffect(() => {
     let ignore = false;
 
-    listTickets(sort, { query }).then(
+    listTickets(view === "popular" ? "popular" : sort, { query }).then(
       (tickets) => {
         if (!ignore) {
           setLoad({ type: "loaded", tickets, viewerId, query });
@@ -76,7 +96,7 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
     return () => {
       ignore = true;
     };
-  }, [attempt, sort, viewerId, query]);
+  }, [attempt, sort, view, viewerId, query]);
 
   function retry() {
     setLoad({ type: "loading" });
@@ -86,6 +106,21 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
   function changeSort(nextSort: TicketSort) {
     setLoad({ type: "loading" });
     setSort(nextSort);
+  }
+
+  function changeView(nextView: TicketView) {
+    if (nextView === view) return;
+    writeViewToLocation(nextView);
+    setLoad({ type: "loading" });
+    setView(nextView);
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const nextView = view === "all" ? "popular" : "all";
+    changeView(nextView);
+    document.getElementById(`ticket-view-${nextView}`)?.focus();
   }
 
   const draftQuery = draft.trim();
@@ -166,86 +201,130 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
         </div>
       ) : null}
 
-      <div className="ticket-sort-control">
-        <label htmlFor="ticket-sort">Sort tickets</label>
-        <select
-          id="ticket-sort"
-          value={sort}
-          onChange={(event) => changeSort(event.target.value as TicketSort)}
+      <div className="ticket-view-tabs" role="tablist" aria-label="Ticket views">
+        <button
+          id="ticket-view-all"
+          type="button"
+          role="tab"
+          aria-selected={view === "all"}
+          aria-controls="ticket-list-panel"
+          tabIndex={view === "all" ? 0 : -1}
+          onClick={() => changeView("all")}
+          onKeyDown={handleTabKeyDown}
         >
-          <option value="votes">Most Votes</option>
-          <option value="newest">Newest First</option>
-          <option value="priority">Priority: High to Low</option>
-        </select>
+          All Tickets
+        </button>
+        <button
+          id="ticket-view-popular"
+          type="button"
+          role="tab"
+          aria-selected={view === "popular"}
+          aria-controls="ticket-list-panel"
+          tabIndex={view === "popular" ? 0 : -1}
+          onClick={() => changeView("popular")}
+          onKeyDown={handleTabKeyDown}
+        >
+          Popular
+        </button>
       </div>
-      {load.type === "loading" || (load.type === "loaded" && load.viewerId !== viewerId) ? (
-        query ? null : (
-          <p className="list-message" role="status">
-            Loading tickets…
-          </p>
-        )
-      ) : load.type === "error" ? (
-        <div className="error-message" role="alert">
-          <p>We couldn&apos;t load the tickets. Please try again.</p>
-          <button className="submit-button" type="button" onClick={retry}>
-            Try again
-          </button>
-        </div>
-      ) : load.tickets.length === 0 ? (
-        shownQuery ? (
-          <p className="list-message">
-            Try different or fewer words, or <a href="/new">create a ticket</a> for your issue.
-          </p>
+      <div
+        id="ticket-list-panel"
+        role="tabpanel"
+        aria-labelledby={`ticket-view-${view}`}
+        tabIndex={0}
+      >
+        {view === "all" ? (
+          <div className="ticket-sort-control">
+            <label htmlFor="ticket-sort">Sort tickets</label>
+            <select
+              id="ticket-sort"
+              value={sort}
+              onChange={(event) => changeSort(event.target.value as TicketSort)}
+            >
+              <option value="votes">Most Votes</option>
+              <option value="newest">Newest First</option>
+              <option value="priority">Priority: High to Low</option>
+            </select>
+          </div>
         ) : (
-          <p className="list-message">No tickets have been submitted yet.</p>
-        )
-      ) : (
-        <ul
-          className="ticket-list"
-          aria-label={shownQuery ? "Matching tickets" : "Submitted tickets"}
-          aria-busy={isSearchPending}
-        >
-          {load.tickets.map((ticket) => (
-            <li key={ticket.id}>
-              <article className="ticket-card" aria-labelledby={`ticket-${ticket.id}-title`}>
-                <header className="ticket-card-header">
-                  <h2 id={`ticket-${ticket.id}-title`}>
-                    <a href={ticketPath(ticket.id)}>{ticket.title}</a>
-                  </h2>
-                  <span className="ticket-badges">
-                    <span className="status-badge">{formatStatus(ticket.status)}</span>
-                    <span className="visibility-badge">{formatVisibility(ticket.visibility)}</span>
-                    <span className="priority-badge">
-                      {ticket.priority[0] + ticket.priority.slice(1).toLowerCase()}
+          <p className="ticket-popular-description">Most supported in the last 7 days</p>
+        )}
+        {load.type === "loading" || (load.type === "loaded" && load.viewerId !== viewerId) ? (
+          query ? null : (
+            <p className="list-message" role="status">
+              Loading tickets…
+            </p>
+          )
+        ) : load.type === "error" ? (
+          <div className="error-message" role="alert">
+            <p>We couldn&apos;t load the tickets. Please try again.</p>
+            <button className="submit-button" type="button" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        ) : load.tickets.length === 0 ? (
+          shownQuery ? (
+            <p className="list-message">
+              Try different or fewer words, or <a href="/new">create a ticket</a> for your issue.
+            </p>
+          ) : (
+            <p className="list-message">
+              {view === "popular"
+                ? "No tickets have gained support in the last 7 days."
+                : "No tickets have been submitted yet."}
+            </p>
+          )
+        ) : (
+          <ul
+            className="ticket-list"
+            aria-label={shownQuery ? "Matching tickets" : "Submitted tickets"}
+            aria-busy={isSearchPending}
+          >
+            {load.tickets.map((ticket) => (
+              <li key={ticket.id}>
+                <article className="ticket-card" aria-labelledby={`ticket-${ticket.id}-title`}>
+                  <header className="ticket-card-header">
+                    <h2 id={`ticket-${ticket.id}-title`}>
+                      <a href={ticketPath(ticket.id)}>{ticket.title}</a>
+                    </h2>
+                    <span className="ticket-badges">
+                      <span className="status-badge">{formatStatus(ticket.status)}</span>
+                      <span className="visibility-badge">
+                        {formatVisibility(ticket.visibility)}
+                      </span>
+                      <span className="priority-badge">
+                        {ticket.priority[0] + ticket.priority.slice(1).toLowerCase()}
+                      </span>
+                      <span className="reply-status-badge">
+                        {formatReplyStatus(ticket.replyStatus ?? "OPEN")}
+                      </span>
                     </span>
-                    <span className="reply-status-badge">
-                      {formatReplyStatus(ticket.replyStatus ?? "OPEN")}
-                    </span>
-                  </span>
-                </header>
+                  </header>
 
-                <p className="ticket-meta">
-                  Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
-                  <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time> ·
-                  Created by {ticket.createdByName ?? "Anonymous"}
-                </p>
+                  <p className="ticket-meta">
+                    Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
+                    <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time> ·
+                    Created by{" "}
+                    <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
+                  </p>
 
-                <p className="ticket-text ticket-excerpt">{ticket.description}</p>
-                <VoteControls
-                  key={`${ticket.id}:${viewerId ?? "anonymous"}`}
-                  subject="ticket"
-                  initialState={{
-                    ...ticket.votes,
-                    userVote: currentUser ? ticket.votes.userVote : null
-                  }}
-                  canVote={currentUser !== null}
-                  saveVote={(value) => setTicketVote(ticket.id, value)}
-                />
-              </article>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <p className="ticket-text ticket-excerpt">{ticket.description}</p>
+                  <VoteControls
+                    key={`${ticket.id}:${viewerId ?? "anonymous"}`}
+                    subject="ticket"
+                    initialState={{
+                      ...ticket.votes,
+                      userVote: currentUser ? ticket.votes.userVote : null
+                    }}
+                    canVote={currentUser !== null}
+                    saveVote={(value) => setTicketVote(ticket.id, value)}
+                  />
+                </article>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }

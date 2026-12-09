@@ -1,4 +1,5 @@
 import { voteStateResponseSchema } from "./vote-contract.js";
+import { publicProfileResponseSchema, type PublicProfile } from "../profiles/profile-contract.js";
 export const ticketStatuses = [
   "OPEN",
   "UNDER_REVIEW",
@@ -17,7 +18,7 @@ export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
 
 export type TicketPriority = (typeof ticketPriorities)[number];
 
-export const ticketSorts = ["votes", "newest", "priority"] as const;
+export const ticketSorts = ["votes", "newest", "priority", "popular"] as const;
 
 export type TicketSort = (typeof ticketSorts)[number];
 
@@ -61,6 +62,7 @@ export interface Ticket {
   canReply: boolean;
   assignedTechnicianId: string | null;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -141,6 +143,7 @@ export const ticketResponseSchema = {
     canReply: { type: "boolean" },
     assignedTechnicianId: { type: ["string", "null"], format: "uuid" },
     createdByName: { type: ["string", "null"] },
+    createdByProfile: { anyOf: [publicProfileResponseSchema, { type: "null" }] },
     createdAt: { type: "string", format: "date-time" },
     updatedAt: { type: "string", format: "date-time" }
   }
@@ -317,6 +320,7 @@ export interface Reply {
   kind: ReplyKind;
   body: string;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -369,6 +373,7 @@ export const replyResponseSchema = {
     kind: { type: "string", enum: replyKinds },
     body: { type: "string" },
     createdByName: { type: ["string", "null"] },
+    createdByProfile: { anyOf: [publicProfileResponseSchema, { type: "null" }] },
     createdAt: { type: "string", format: "date-time" },
     endorsements: { type: "array", items: endorsementResponseSchema }
   }

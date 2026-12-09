@@ -107,6 +107,7 @@ function toTicket(ticket: TicketRecord, viewer: TicketViewer | null): Ticket {
     canReply: canAccessTicket(ticket, viewer) && ticket.replyStatus !== "CLOSED",
     assignedTechnicianId: ticket.assignedTechnicianId,
     createdByName: ticket.createdByName,
+    ...(ticket.createdByProfile === undefined ? {} : { createdByProfile: ticket.createdByProfile }),
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString()
   };
@@ -142,6 +143,7 @@ function toReply(reply: ReplyRecord, viewer: TicketViewer | null): Reply {
     kind: reply.kind,
     body: reply.body,
     createdByName: reply.createdByName,
+    ...(reply.createdByProfile === undefined ? {} : { createdByProfile: reply.createdByProfile }),
     createdAt: reply.createdAt.toISOString(),
     upvotes: reply.upvotes,
     downvotes: reply.downvotes,

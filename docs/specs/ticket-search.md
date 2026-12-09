@@ -31,7 +31,7 @@ User stories:
 
 ## Contract
 
-`GET /api/tickets` gains three optional query parameters. Requests without them behave exactly as
+`GET /api/tickets` accepts the following optional query parameters. Requests without them behave exactly as
 before.
 
 | Parameter | Values                         | Meaning                                                 |
@@ -39,6 +39,19 @@ before.
 | `q`       | string, at most 200 characters | The search text. Blank or whitespace-only means absent. |
 | `match`   | `all` (default) or `any`       | How the words of `q` combine. Ignored without `q`.      |
 | `limit`   | integer 1–100, default 100     | The largest number of tickets to return.                |
+
+### Progress filter (issue #103)
+
+The optional `status` parameter accepts `open` (OPEN, UNDER_REVIEW, IN_PROGRESS) or
+`closed` (RESOLVED, COMPLETED). Omitting it includes all progress statuses. Other values return
+`400 VALIDATION_ERROR`. The database combines progress, visibility and search conditions before
+ranking, sorting and limiting. Reply closure controls whether a ticket accepts replies independently
+of its progress.
+
+On `/tickets`, the Status dropdown applies immediately and stores the selection in the page URL.
+All tickets removes the parameter. An invalid page value defaults to All tickets.
+Changing status preserves search and sort, and clearing search preserves status.
+The new-ticket sidebar continues to search across all progress statuses.
 
 ### Search terms
 
@@ -147,7 +160,7 @@ with the PostgreSQL image; no table changes.
   as parameters, escape `LIKE` wildcards, and bound the query length, term count, and result count.
 - Ask first: an index or table change for search, full-text search, a looser similarity threshold,
   searching
-  endorsement notes, returning match snippets or highlights, filters by status or priority, and
+  endorsement notes, returning match snippets or highlights, filters by priority, and
   a rate limit on the list route.
 - Never: return a ticket the viewer cannot access, reveal through search that a restricted ticket
   exists, or build SQL by concatenating search text.

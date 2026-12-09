@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TicketList } from "./TicketList.js";
@@ -149,6 +149,29 @@ describe("TicketList", () => {
     expect(screen.getByRole("tab", { name: "Popular" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("keeps the status and query when leaving a shared Popular view", async () => {
+    window.history.replaceState({}, "", "/tickets?view=popular&q=printer&status=open");
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ tickets: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketList />);
+    const status = screen.getByLabelText("Status");
+    expect(status).toHaveValue("open");
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=popular&q=printer&status=open")
+    );
+    fireEvent.change(status, { target: { value: "closed" } });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/tickets?sort=popular&q=printer&status=closed"
+      )
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "All Tickets" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?q=printer&status=closed")
+    );
+    expect(window.location.search).toBe("?q=printer&status=closed");
+  });
+
   it("moves between tabs with the arrow keys", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ tickets: [] })));
     render(<TicketList />);
@@ -218,6 +241,66 @@ describe("TicketList", () => {
 
     expect(await screen.findAllByRole("article")).toHaveLength(2);
     expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=newest");
+  });
+
+  it("restores status from the URL and preserves independent controls", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(jsonResponse({ tickets: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState({}, "", "/tickets?q=printer&status=open&ref=home");
+    render(<TicketList />);
+    const status = screen.getByRole("combobox", { name: "Status" });
+    expect(status).toHaveValue("open");
+    await screen.findByText("No tickets match “printer”.");
+    fireEvent.change(screen.getByLabelText("Sort tickets"), { target: { value: "priority" } });
+    fireEvent.change(status, { target: { value: "closed" } });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/tickets?sort=priority&q=printer&status=closed"
+    );
+    expect(window.location.search).toBe("?q=printer&status=closed&ref=home");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    await screen.findByText("No closed tickets found.");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=priority&status=closed");
+    fireEvent.change(status, { target: { value: "" } });
+    await screen.findByText("No tickets have been submitted yet.");
+    expect(window.location.search).toBe("?ref=home");
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/tickets?sort=priority");
+  });
+
+  it.each(["/tickets", "/tickets?status=invalid"])("uses All tickets for %s", async (url) => {
+    window.history.replaceState({}, "", url);
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ tickets }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketList />);
+    await screen.findAllByRole("article");
+    expect(screen.getByRole("option", { name: "All tickets", selected: true })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/tickets");
+  });
+
+  it("ignores a late response and retries with the current status", async () => {
+    let respond!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({}, 500))
+        .mockResolvedValueOnce(jsonResponse({ tickets: [] }))
+    );
+    render(<TicketList />);
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "open" } });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading tickets");
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("No open tickets found.");
+    await act(async () => respond(jsonResponse({ tickets })));
+    expect(fetch).toHaveBeenLastCalledWith("/api/tickets?status=open");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 
   describe("search", () => {

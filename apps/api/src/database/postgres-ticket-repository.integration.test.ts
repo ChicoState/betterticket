@@ -748,51 +748,78 @@ describe("PostgresTicketRepository", () => {
       expect(await titles(all("promoter"))).toEqual([]);
     });
 
-    it("applies visibility to searches, including matches found only in replies", async () => {
-      const [owner, otherUser, technician] = await database
-        .insert(users)
-        .values([
-          { name: "Ticket Owner", username: "search.owner", passwordHash: "x", role: "USER" },
-          { name: "Other User", username: "search.other", passwordHash: "x", role: "USER" },
-          { name: "IT Technician", username: "search.it", passwordHash: "x", role: "TECHNICIAN" }
-        ])
-        .returning();
+    it.each([undefined, "open"] as const)(
+      "applies visibility to searches with status=%s, including reply-only matches",
+      async (status) => {
+        const [owner, otherUser, technician] = await database
+          .insert(users)
+          .values([
+            { name: "Ticket Owner", username: "search.owner", passwordHash: "x", role: "USER" },
+            { name: "Other User", username: "search.other", passwordHash: "x", role: "USER" },
+            { name: "IT Technician", username: "search.it", passwordHash: "x", role: "TECHNICIAN" }
+          ])
+          .returning();
+        const repository = new PostgresTicketRepository(database);
+        await repository.create({ ...base, title: "Public badge reader" });
+        await repository.create(
+          { ...base, title: "Members badge reader", visibility: "AUTHENTICATED" },
+          owner!
+        );
+        const secret = await repository.create(
+          { ...base, title: "Private ticket", visibility: "PRIVATE" },
+          owner!
+        );
+        await addReply(secret.id, "Reset the badge reader firmware.", "SOLUTION");
+
+        const titles = async (
+          viewer: { id: string; role: "USER" | "TECHNICIAN" } | null,
+          search: TicketSearch = all("badge")
+        ) =>
+          (await repository.listRecent(10, viewer, "newest", search, status))
+            .map((item) => item.title)
+            .sort();
+
+        expect(await titles(null)).toEqual(["Public badge reader"]);
+        expect(await titles(null, any("badge", "firmware"))).toEqual(["Public badge reader"]);
+        expect(await titles({ id: otherUser!.id, role: "USER" })).toEqual([
+          "Members badge reader",
+          "Public badge reader"
+        ]);
+        expect(await titles({ id: owner!.id, role: "USER" })).toEqual([
+          "Members badge reader",
+          "Private ticket",
+          "Public badge reader"
+        ]);
+        expect(await titles({ id: technician!.id, role: "TECHNICIAN" })).toEqual([
+          "Members badge reader",
+          "Private ticket",
+          "Public badge reader"
+        ]);
+      }
+    );
+
+    it("filters progress independently of reply closure before sorting and limiting", async () => {
       const repository = new PostgresTicketRepository(database);
-      await repository.create({ ...base, title: "Public badge reader" });
-      await repository.create(
-        { ...base, title: "Members badge reader", visibility: "AUTHENTICATED" },
-        owner!
-      );
-      const secret = await repository.create(
-        { ...base, title: "Private ticket", visibility: "PRIVATE" },
-        owner!
-      );
-      await addReply(secret.id, "Reset the badge reader firmware.", "SOLUTION");
-
-      const titles = async (
-        viewer: { id: string; role: "USER" | "TECHNICIAN" } | null,
-        search: TicketSearch = all("badge")
-      ) =>
-        (await repository.listRecent(10, viewer, "newest", search))
-          .map((item) => item.title)
-          .sort();
-
-      expect(await titles(null)).toEqual(["Public badge reader"]);
-      expect(await titles(null, any("badge", "firmware"))).toEqual(["Public badge reader"]);
-      expect(await titles({ id: otherUser!.id, role: "USER" })).toEqual([
-        "Members badge reader",
-        "Public badge reader"
-      ]);
-      expect(await titles({ id: owner!.id, role: "USER" })).toEqual([
-        "Members badge reader",
-        "Private ticket",
-        "Public badge reader"
-      ]);
-      expect(await titles({ id: technician!.id, role: "TECHNICIAN" })).toEqual([
-        "Members badge reader",
-        "Private ticket",
-        "Public badge reader"
-      ]);
+      for (const status of ticketStatuses) {
+        await database.insert(tickets).values({
+          ...base,
+          title: "Printer",
+          status,
+          replyStatus: status === "IN_PROGRESS" ? "CLOSED" : "OPEN",
+          priority: status === "COMPLETED" ? "MEDIUM" : status === "RESOLVED" ? "LOW" : "HIGH"
+        });
+      }
+      await database
+        .insert(tickets)
+        .values({ ...base, title: "Laptop", status: "RESOLVED", priority: "HIGH" });
+      const statuses = async (status?: "open" | "closed", limit = 100) =>
+        (await repository.listRecent(limit, null, "priority", all("printer"), status)).map(
+          (ticket) => ticket.status
+        );
+      expect((await statuses()).sort()).toEqual([...ticketStatuses].sort());
+      expect((await statuses("open")).sort()).toEqual(["IN_PROGRESS", "OPEN", "UNDER_REVIEW"]);
+      expect(await statuses("closed")).toEqual(["COMPLETED", "RESOLVED"]);
+      expect(await statuses("closed", 1)).toEqual(["COMPLETED"]);
     });
 
     it("orders equally relevant results by vote score with the default sort", async () => {
@@ -885,6 +912,7 @@ describe("PostgresTicketRepository", () => {
     const supported = await create("Supported printer");
     const top = await create("Top printer");
     const secret = await create("Secret printer", "PRIVATE");
+    await database.update(tickets).set({ status: "COMPLETED" }).where(eq(tickets.id, supported.id));
     const recent = new Date();
     const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
     await database.insert(ticketVotes).values([
@@ -900,6 +928,17 @@ describe("PostgresTicketRepository", () => {
       { ticketId: secret.id, userId: voters[2]!.id, value: 1, changedAt: recent }
     ]);
 
+    const printerSearch: TicketSearch = { terms: ["printer"], match: "all" };
+    expect(
+      (await repository.listRecent(1, null, "popular", printerSearch, "closed")).map(
+        (ticket) => ticket.id
+      )
+    ).toEqual([supported.id]);
+    expect(
+      (await repository.listRecent(10, null, "popular", printerSearch, "open")).map(
+        (ticket) => ticket.id
+      )
+    ).toEqual([top.id]);
     expect(
       (await repository.listRecent(10, null, "popular")).map((ticket) => ticket.title)
     ).toEqual(["Top printer", "Supported printer"]);

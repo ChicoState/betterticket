@@ -201,7 +201,11 @@ export const ticketSearchMatches = ["all", "any"] as const;
 
 export type TicketSearchMatch = (typeof ticketSearchMatches)[number];
 
+const ticketStatusFilters = ["open", "closed"] as const;
+export type TicketStatusFilter = (typeof ticketStatusFilters)[number];
+
 export interface TicketListQuery {
+  status?: TicketStatusFilter;
   sort?: TicketSort;
   q?: string;
   match?: TicketSearchMatch;
@@ -211,6 +215,7 @@ export interface TicketListQuery {
 export const ticketListQuerySchema = {
   type: "object",
   properties: {
+    status: { type: "string", enum: ticketStatusFilters },
     sort: { type: "string", enum: ticketSorts, default: "votes" },
     q: { type: "string", maxLength: ticketSearchMaxLength },
     match: { type: "string", enum: ticketSearchMatches, default: "all" },

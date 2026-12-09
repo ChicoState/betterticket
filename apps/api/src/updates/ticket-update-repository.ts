@@ -1,4 +1,5 @@
 import type { TicketPriority, TicketStatus } from "../tickets/ticket-contract.js";
+import type { PublicProfile } from "../profiles/profile-contract.js";
 
 export interface TicketUpdateSummaryRecord {
   ticketId: string;
@@ -9,11 +10,19 @@ export interface TicketUpdateSummaryRecord {
   newSolutionCount: number;
   newCommentCount: number;
   hasStatusChange: boolean;
+  createdByName?: string | null;
+  createdByProfile?: PublicProfile | null;
 }
 
 export interface TicketUpdateDetailsRecord {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: Date }>;
+  solutions: Array<{
+    id: string;
+    body: string;
+    createdByName: string | null;
+    createdByProfile?: PublicProfile | null;
+    createdAt: Date;
+  }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;

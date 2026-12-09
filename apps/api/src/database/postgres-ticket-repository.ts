@@ -28,6 +28,7 @@ import {
 import {
   canOwnerCompleteTicket,
   canTechnicianChangeStatus,
+  type PublicSolution,
   type ReplyKind,
   type TicketPriority,
   type TicketStatus
@@ -59,19 +60,28 @@ import type {
   WithdrawResult
 } from "../tickets/ticket-repository.js";
 import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
+import { publicProfileSql } from "../profiles/public-profile-sql.js";
+import type { PublicProfile } from "../profiles/profile-contract.js";
 
 /** A second join on users, for the name of the ticket's assigned technician. */
 const assignedTechnicians = alias(users, "assigned_technician");
 
-/** Every ticket column plus the creator's and assigned technician's names. */
+/** Every ticket column plus the creator's name and public profile and the assigned technician's name. */
 const ticketWithNamesColumns = {
   ...getTableColumns(tickets),
   creatorName: users.name,
+  creatorProfile: publicProfileSql,
   assignedTechnicianName: assignedTechnicians.name
 };
 
 type Executor = Pick<NodePgDatabase, "select" | "insert" | "update" | "delete">;
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
+
+const ticketVoteScore = sql`(
+  select coalesce(sum(${ticketVotes.value}), 0)
+  from ${ticketVotes}
+  where ${ticketVotes.ticketId} = ${tickets.id}
+)`;
 
 export class PostgresTicketRepository implements TicketRepository {
   constructor(private readonly database: NodePgDatabase) {}
@@ -112,9 +122,93 @@ export class PostgresTicketRepository implements TicketRepository {
       return {
         ...ticket,
         createdByName: input.postAnonymously ? null : (creator?.name ?? null),
-        assignedTechnicianName: null
+        assignedTechnicianName: null,
+        createdByProfile:
+          input.postAnonymously || !creator
+            ? null
+            : await findPublicProfile(transaction, creator.id)
       };
     });
+  }
+
+  async searchPublicSolutions(query: string, limit: number): Promise<PublicSolution[]> {
+    const connectingWords = sql`ARRAY['a', 'an', 'the', 'is', 'are', 'was', 'were', 'my', 'our']`;
+    const titleWords = sql`strip(ts_delete(to_tsvector('simple', ${tickets.title}), ${connectingWords}))`;
+    const queryWords = sql`strip(ts_delete(to_tsvector('simple', ${query}), ${connectingWords}))`;
+    const sameQuestion = query
+      ? sql<boolean>`lower(${tickets.title}) = lower(${query}) OR
+          (length(${queryWords}) > 0 AND ${titleWords} = ${queryWords})`
+      : sql<boolean>`false`;
+    const document = sql`
+      setweight(to_tsvector('english', ${tickets.title}), 'A') ||
+      to_tsvector('english', ${tickets.description})
+    `;
+    // Use the normalized terms as alternatives so extra words in a draft still allow a match.
+    const terms = sql`replace(plainto_tsquery('english', ${query})::text, ' & ', ' | ')::tsquery`;
+    const endorsementCount = sql`count(${replyEndorsements.id})`;
+    const replyUpvotes = sql`(
+      select count(*)
+      from ${ticketReplyVotes}
+      where ${ticketReplyVotes.replyId} = ${ticketReplies.id}
+        and ${ticketReplyVotes.value} = 1
+    )`;
+    const confirmedAnswer = sql<string | null>`
+      CASE WHEN ${tickets.status} IN ('RESOLVED', 'COMPLETED')
+        OR ${endorsementCount} > 0 OR ${replyUpvotes} > 0
+      THEN ${ticketReplies.body} END
+    `;
+    const questions = this.database
+      .selectDistinctOn([tickets.id], {
+        ticketId: tickets.id,
+        title: tickets.title,
+        answer: confirmedAnswer.as("answer"),
+        sameQuestion: sameQuestion.as("same_question"),
+        relevance: (query ? sql`ts_rank(${document}, ${terms})` : sql`0`).as("relevance"),
+        endorsementCount: endorsementCount.as("endorsement_count"),
+        voteScore: (query ? sql`0` : ticketVoteScore).as("vote_score"),
+        updatedAt: tickets.updatedAt
+      })
+      .from(tickets)
+      .leftJoin(
+        ticketReplies,
+        and(eq(ticketReplies.ticketId, tickets.id), eq(ticketReplies.kind, "SOLUTION"))
+      )
+      .leftJoin(replyEndorsements, eq(replyEndorsements.replyId, ticketReplies.id))
+      .where(
+        and(
+          eq(tickets.visibility, "PUBLIC"),
+          query ? or(sameQuestion, sql`${document} @@ ${terms}`) : undefined
+        )
+      )
+      .groupBy(tickets.id, ticketReplies.id)
+      .orderBy(
+        tickets.id,
+        desc(replyUpvotes),
+        desc(endorsementCount),
+        asc(ticketReplies.createdAt),
+        asc(ticketReplies.id)
+      )
+      .as("questions");
+
+    return this.database
+      .select({
+        ticketId: questions.ticketId,
+        title: questions.title,
+        answer: questions.answer,
+        sameQuestion: questions.sameQuestion
+      })
+      .from(questions)
+      .where(query ? undefined : sql`${questions.voteScore} > 0`)
+      .orderBy(
+        desc(questions.sameQuestion),
+        desc(questions.relevance),
+        desc(questions.voteScore),
+        desc(sql`${questions.answer} is not null`),
+        desc(questions.endorsementCount),
+        desc(questions.updatedAt),
+        asc(questions.ticketId)
+      )
+      .limit(limit);
   }
 
   async listRecent(
@@ -145,20 +239,18 @@ export class PostgresTicketRepository implements TicketRepository {
     const matches = terms.map((term) => term.matches);
     const searchFilter = search?.match === "any" ? or(...matches) : and(...matches);
     const newestFirst = [desc(tickets.createdAt), desc(tickets.id)];
+    const recentScore = sql<number>`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id} and ${ticketVotes.changedAt} >= now() - interval '7 days')`;
     const sortOrder =
       sort === "priority"
         ? [
             sql`CASE ${tickets.priority} WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END`,
             ...newestFirst
           ]
-        : sort === "votes"
-          ? [
-              desc(
-                sql`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id})`
-              ),
-              ...newestFirst
-            ]
-          : newestFirst;
+        : sort === "popular"
+          ? [desc(recentScore), ...newestFirst]
+          : sort === "votes"
+            ? [desc(ticketVoteScore), ...newestFirst]
+            : newestFirst;
     // Best matches first: tickets containing more of the terms, and exact rather than misspelled
     // ones. A similar-ticket search has no other order; a plain search then applies the sort.
     const relevance = desc(
@@ -177,7 +269,13 @@ export class PostgresTicketRepository implements TicketRepository {
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
       .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
-      .where(and(visibilityFilter, searchFilter))
+      .where(
+        and(
+          visibilityFilter,
+          searchFilter,
+          sort === "popular" && search?.match !== "any" ? sql`${recentScore} > 0` : undefined
+        )
+      )
       .orderBy(...orderBy)
       .limit(limit);
 
@@ -302,6 +400,7 @@ export class PostgresTicketRepository implements TicketRepository {
         reply: {
           ...reply,
           createdByName: creator?.name ?? null,
+          createdByProfile: creator ? await findPublicProfile(this.database, creator.id) : null,
           endorsements: [],
           upvotes: 0,
           downvotes: 0,
@@ -324,6 +423,7 @@ export class PostgresTicketRepository implements TicketRepository {
       .select({
         ...getTableColumns(ticketReplies),
         createdByName: users.name,
+        createdByProfile: publicProfileSql,
         ...replyVoteColumns(userId)
       })
       .from(ticketReplies)
@@ -346,6 +446,7 @@ export class PostgresTicketRepository implements TicketRepository {
         .select({
           ...getTableColumns(ticketReplies),
           createdByName: users.name,
+          createdByProfile: publicProfileSql,
           ...replyVoteColumns(technicianId)
         })
         .from(ticketReplies)
@@ -488,10 +589,13 @@ export class PostgresTicketRepository implements TicketRepository {
       } else {
         await transaction
           .insert(ticketVotes)
-          .values({ ticketId, userId, value })
+          .values({ ticketId, userId, value, changedAt: sql`now()` })
           .onConflictDoUpdate({
             target: [ticketVotes.ticketId, ticketVotes.userId],
-            set: { value }
+            set: {
+              value,
+              changedAt: sql`case when ${ticketVotes.value} <> ${value} then now() else ${ticketVotes.changedAt} end`
+            }
           });
       }
       const [vote] = await transaction
@@ -793,15 +897,29 @@ function toTicketRecord(
   ticket: typeof tickets.$inferSelect & {
     creatorName: string | null;
     assignedTechnicianName: string | null;
+    creatorProfile: PublicProfile | null;
   }
 ): TicketRecord {
-  const { creatorName, ...ticketRecord } = ticket;
+  const { creatorName, creatorProfile, ...ticketRecord } = ticket;
 
   return {
     ...ticketRecord,
     creatorUserId: ticket.creatorUserId,
-    createdByName: ticket.isAnonymous ? null : creatorName
+    createdByName: ticket.isAnonymous ? null : creatorName,
+    createdByProfile: ticket.isAnonymous ? null : creatorProfile
   };
+}
+
+async function findPublicProfile(
+  executor: Executor,
+  userId: string
+): Promise<PublicProfile | null> {
+  const [row] = await executor
+    .select({ profile: publicProfileSql })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.profile ?? null;
 }
 
 function replyVoteColumns(userId?: string) {

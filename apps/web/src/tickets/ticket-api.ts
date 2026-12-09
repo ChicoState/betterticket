@@ -1,3 +1,5 @@
+import { isPublicProfile, type PublicProfile } from "../profiles/profile-api.js";
+
 export interface CreateTicketInput {
   title: string;
   description: string;
@@ -11,7 +13,7 @@ export interface CreateTicketInput {
 
 export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
 export type TicketPriority = (typeof ticketPriorities)[number];
-export const ticketSorts = ["votes", "newest", "priority"] as const;
+export const ticketSorts = ["votes", "newest", "priority", "popular"] as const;
 export type TicketSort = (typeof ticketSorts)[number];
 
 export const ticketVisibilities = ["PUBLIC", "AUTHENTICATED", "PRIVATE"] as const;
@@ -152,6 +154,7 @@ export interface Ticket {
   assignedTechnicianId?: string | null;
   assignedTechnicianName?: string | null;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -217,6 +220,9 @@ function isTicket(value: unknown): value is Ticket {
     isOptionalNullableString(ticket.assignedTechnicianId) &&
     isOptionalNullableString(ticket.assignedTechnicianName) &&
     (typeof ticket.createdByName === "string" || ticket.createdByName === null) &&
+    (ticket.createdByProfile === undefined ||
+      ticket.createdByProfile === null ||
+      isPublicProfile(ticket.createdByProfile)) &&
     typeof ticket.createdAt === "string" &&
     typeof ticket.updatedAt === "string"
   );
@@ -285,6 +291,55 @@ export async function listTickets(
   return body.tickets;
 }
 
+export interface PublicSolution {
+  ticketId: string;
+  title: string;
+  answer: string | null;
+  sameQuestion: boolean;
+}
+
+function isPublicSolution(value: unknown): value is PublicSolution {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ticketId" in value &&
+    typeof value.ticketId === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "answer" in value &&
+    (typeof value.answer === "string" || value.answer === null) &&
+    "sameQuestion" in value &&
+    typeof value.sameQuestion === "boolean"
+  );
+}
+
+export async function searchPublicSolutions(
+  query: string,
+  signal: AbortSignal
+): Promise<PublicSolution[]> {
+  const response = await fetch("/api/tickets/solutions/search", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query }),
+    signal
+  });
+
+  if (!response.ok) throw new Error("Solution search failed");
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("solutions" in body) ||
+    !Array.isArray(body.solutions) ||
+    !body.solutions.every(isPublicSolution)
+  ) {
+    throw new Error("Solution search returned an invalid response");
+  }
+
+  return body.solutions;
+}
+
 export async function listTicketHistory(): Promise<Ticket[]> {
   const response = await fetch("/api/tickets/history");
 
@@ -327,6 +382,86 @@ export async function getTicket(id: string): Promise<Ticket | null> {
     throw new Error("Ticket lookup returned an invalid response");
   }
 
+  return body;
+}
+
+export interface AiAnalysis {
+  summary: string;
+  category: string;
+  possibleCauses: string[];
+  troubleshootingSteps: string[];
+  possibleSolutions: string[];
+  technicianAssistanceReason: string;
+  generatedAt: string;
+}
+
+export interface AiAnalysisResponse {
+  status: "AVAILABLE" | "UNAVAILABLE";
+  analysis: AiAnalysis | null;
+  feedback: {
+    helpfulCount: number;
+    notHelpfulCount: number;
+    userFeedback: boolean | null;
+  };
+}
+
+function isAiAnalysis(value: unknown): value is AiAnalysis {
+  if (typeof value !== "object" || value === null) return false;
+  const analysis = value as Record<string, unknown>;
+  const isStringArray = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === "string");
+  return (
+    typeof analysis.summary === "string" &&
+    typeof analysis.category === "string" &&
+    isStringArray(analysis.possibleCauses) &&
+    isStringArray(analysis.troubleshootingSteps) &&
+    isStringArray(analysis.possibleSolutions) &&
+    typeof analysis.technicianAssistanceReason === "string" &&
+    typeof analysis.generatedAt === "string"
+  );
+}
+
+function isAiAnalysisResponse(value: unknown): value is AiAnalysisResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const body = value as Record<string, unknown>;
+  const feedback = body.feedback;
+  const feedbackRecord =
+    typeof feedback === "object" && feedback !== null
+      ? (feedback as Record<string, unknown>)
+      : null;
+  return (
+    (body.status === "AVAILABLE" || body.status === "UNAVAILABLE") &&
+    (body.analysis === null || isAiAnalysis(body.analysis)) &&
+    feedbackRecord !== null &&
+    typeof feedbackRecord.helpfulCount === "number" &&
+    typeof feedbackRecord.notHelpfulCount === "number" &&
+    (feedbackRecord.userFeedback === null || typeof feedbackRecord.userFeedback === "boolean")
+  );
+}
+
+export async function getAiAnalysis(ticketId: string): Promise<AiAnalysisResponse> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis`);
+  if (!response.ok) throw new Error("AI analysis lookup failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI analysis returned an invalid response");
+  return body;
+}
+
+export async function submitAiFeedback(
+  ticketId: string,
+  helped: boolean
+): Promise<AiAnalysisResponse> {
+  const response = await fetch(
+    `/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis/feedback`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ helped })
+    }
+  );
+  if (!response.ok) throw new Error("AI feedback submission failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI feedback returned an invalid response");
   return body;
 }
 
@@ -488,6 +623,7 @@ export interface Reply extends VoteState {
   kind: ReplyKind;
   body: string;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -522,6 +658,9 @@ function isReply(value: unknown): value is Reply {
     replyKinds.includes(reply.kind as ReplyKind) &&
     typeof reply.body === "string" &&
     (typeof reply.createdByName === "string" || reply.createdByName === null) &&
+    (reply.createdByProfile === undefined ||
+      reply.createdByProfile === null ||
+      isPublicProfile(reply.createdByProfile)) &&
     typeof reply.createdAt === "string" &&
     Array.isArray(reply.endorsements) &&
     reply.endorsements.every(isEndorsement)

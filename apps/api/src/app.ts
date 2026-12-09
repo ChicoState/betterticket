@@ -10,6 +10,8 @@ import {
 
 import { authRoutes } from "./auth/auth-route.js";
 import type { AuthRepository } from "./auth/auth-repository.js";
+import type { AiAnalysisRepository } from "./ai/ai-analysis-repository.js";
+import type { AiAnalysisProvider } from "./ai/ai-provider.js";
 import type { NotificationRepository } from "./notifications/notification-repository.js";
 import { notificationRoutes } from "./notifications/notification-route.js";
 import type { SettingsRepository } from "./settings/settings-repository.js";
@@ -22,12 +24,17 @@ import {
   type TicketUpdateRepository
 } from "./updates/ticket-update-repository.js";
 import { ticketUpdateRoutes } from "./updates/ticket-update-route.js";
+import { profileRoutes } from "./profiles/profile-route.js";
+import type { ProfileRepository } from "./profiles/profile-repository.js";
 
 interface BuildAppOptions {
   authRepository: AuthRepository;
   ticketRepository: TicketRepository;
+  aiAnalysisRepository?: AiAnalysisRepository;
+  aiAnalysisProvider?: AiAnalysisProvider | null;
   notificationRepository: NotificationRepository;
   settingsRepository: SettingsRepository;
+  profileRepository?: ProfileRepository;
   attachmentStorage?: AttachmentStorage;
   updateRepository?: TicketUpdateRepository;
   logger?: FastifyServerOptions["logger"];
@@ -36,8 +43,11 @@ interface BuildAppOptions {
 export function buildApp({
   authRepository,
   ticketRepository,
+  aiAnalysisRepository,
+  aiAnalysisProvider,
   notificationRepository,
   settingsRepository,
+  profileRepository,
   attachmentStorage = unavailableAttachmentStorage,
   updateRepository = unavailableTicketUpdateRepository,
   logger = true
@@ -78,6 +88,7 @@ export function buildApp({
     ) {
       const isRegistration = request.method === "POST" && request.routeOptions.url === "/api/users";
       const isSettings = request.routeOptions.url?.startsWith("/api/settings") ?? false;
+      const isProfile = request.routeOptions.url?.startsWith("/api/profile") ?? false;
       return reply.status(429).send({
         error: {
           code: "RATE_LIMITED",
@@ -85,7 +96,9 @@ export function buildApp({
             ? "Too many account-creation attempts"
             : isSettings
               ? "Too many settings updates"
-              : "Too many login attempts"
+              : isProfile
+                ? "Too many profile updates"
+                : "Too many login attempts"
         }
       });
     }
@@ -113,10 +126,23 @@ export function buildApp({
   void app.register(rateLimit, { global: false });
   void app.register(authRoutes, { authRepository });
   void app.register(technicianRoutes, { authRepository });
-  void app.register(ticketRoutes, { authRepository, ticketRepository, attachmentStorage });
+  void app.register(ticketRoutes, {
+    authRepository,
+    ticketRepository,
+    aiAnalysisRepository,
+    aiAnalysisProvider,
+    attachmentStorage
+  });
   void app.register(notificationRoutes, { authRepository, notificationRepository });
   void app.register(ticketUpdateRoutes, { authRepository, updateRepository });
   void app.register(settingsRoutes, { authRepository, settingsRepository });
+  if (profileRepository) {
+    void app.register(profileRoutes, {
+      authRepository,
+      profileRepository,
+      avatarStorage: attachmentStorage
+    });
+  }
 
   return app;
 }

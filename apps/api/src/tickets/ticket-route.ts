@@ -2,6 +2,15 @@ import { ticketVoteRoutes } from "./ticket-vote-route.js";
 import { replyVoteRoutes } from "./reply-vote-route.js";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 
+import type { AiAnalysisRepository } from "../ai/ai-analysis-repository.js";
+import {
+  aiAnalysisFeedbackBodySchema,
+  aiAnalysisResponseSchema,
+  toAiAnalysisResponse,
+  type AiAnalysisFeedbackInput,
+  type AiAnalysisResponse
+} from "../ai/ai-analysis-contract.js";
+import type { AiAnalysisProvider } from "../ai/ai-provider.js";
 import {
   attachmentContentParamsSchema,
   attachmentContentQuerySchema,
@@ -38,6 +47,8 @@ import {
   replyResponseSchema,
   assignTechnicianBodySchema,
   ticketAssignmentParamsSchema,
+  solutionSearchBodySchema,
+  solutionSearchResponseSchema,
   ticketListLimit,
   ticketListQuerySchema,
   ticketListResponseSchema,
@@ -56,6 +67,7 @@ import {
   type Reply,
   type ReplyEndorsementParams,
   type ReplyList,
+  type PublicSolution,
   type Ticket,
   type TicketAssignmentParams,
   type TicketList,
@@ -78,6 +90,8 @@ import { canAccessTicket } from "./ticket-access.js";
 interface TicketRoutesOptions {
   authRepository: AuthRepository;
   ticketRepository: TicketRepository;
+  aiAnalysisRepository?: AiAnalysisRepository;
+  aiAnalysisProvider?: AiAnalysisProvider | null;
   attachmentStorage: AttachmentStorage;
 }
 
@@ -99,6 +113,7 @@ function toTicket(ticket: TicketRecord, viewer: TicketViewer | null): Ticket {
       ? (ticket.assignedTechnicianName ?? null)
       : null,
     createdByName: ticket.createdByName,
+    ...(ticket.createdByProfile === undefined ? {} : { createdByProfile: ticket.createdByProfile }),
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString()
   };
@@ -134,6 +149,7 @@ function toReply(reply: ReplyRecord, viewer: TicketViewer | null): Reply {
     kind: reply.kind,
     body: reply.body,
     createdByName: reply.createdByName,
+    ...(reply.createdByProfile === undefined ? {} : { createdByProfile: reply.createdByProfile }),
     createdAt: reply.createdAt.toISOString(),
     upvotes: reply.upvotes,
     downvotes: reply.downvotes,
@@ -165,11 +181,28 @@ const replyNotFound: ApiError = {
 
 export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
   app,
-  { authRepository, ticketRepository, attachmentStorage }
+  { authRepository, ticketRepository, aiAnalysisRepository, aiAnalysisProvider, attachmentStorage }
 ) => {
   await app.register(replyVoteRoutes, { authRepository, ticketRepository });
   await app.register(ticketVoteRoutes, { authRepository, ticketRepository });
 
+  app.post<{ Body: { query: string }; Reply: { solutions: PublicSolution[] } | ApiError }>(
+    "/api/tickets/solutions/search",
+    {
+      schema: {
+        body: solutionSearchBodySchema,
+        response: {
+          200: solutionSearchResponseSchema,
+          400: apiErrorResponseSchema,
+          500: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request) => {
+      const query = request.body.query.trim();
+      return { solutions: await ticketRepository.searchPublicSolutions(query, query ? 20 : 5) };
+    }
+  );
   /** Runs before body and parameter validation so signed-out callers learn nothing about input. */
   async function requireSession(request: FastifyRequest, reply: FastifyReply) {
     const user = await currentUser(request, authRepository);
@@ -242,6 +275,20 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
       } catch (error) {
         await cleanupAttachments(attachmentStorage, uploadedMetadata);
         throw error;
+      }
+
+      if (aiAnalysisRepository) {
+        try {
+          const content = aiAnalysisProvider ? await aiAnalysisProvider.generate(ticket) : null;
+          await aiAnalysisRepository.save(ticket.id, content);
+        } catch {
+          // AI is best-effort. A provider or persistence failure must not lose a ticket.
+          try {
+            await aiAnalysisRepository.save(ticket.id, null);
+          } catch {
+            // Keep the ticket response successful even if the unavailable marker cannot be saved.
+          }
+        }
       }
 
       return reply.status(201).send(toTicket(ticket, user));
@@ -526,6 +573,83 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
       }
 
       return toTicket(ticket, viewer);
+    }
+  );
+
+  app.get<{ Params: TicketParams; Reply: AiAnalysisResponse | ApiError }>(
+    "/api/tickets/:id/ai-analysis",
+    {
+      schema: {
+        params: ticketParamsSchema,
+        response: {
+          200: aiAnalysisResponseSchema,
+          400: apiErrorResponseSchema,
+          404: apiErrorResponseSchema,
+          500: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request, reply) => {
+      const ticket = await ticketRepository.findById(request.params.id);
+      const viewer = await currentUser(request, authRepository);
+      if (!ticket || !canAccessTicket(ticket, viewer)) {
+        return reply.status(404).send(ticketNotFound);
+      }
+
+      const result = aiAnalysisRepository
+        ? await aiAnalysisRepository.findByTicketId(ticket.id, viewer?.id)
+        : { analysis: null, feedback: { helpfulCount: 0, notHelpfulCount: 0, userFeedback: null } };
+      reply.header("cache-control", "private, no-store");
+      return toAiAnalysisResponse(result.analysis, result.feedback);
+    }
+  );
+
+  app.post<{
+    Params: TicketParams;
+    Body: AiAnalysisFeedbackInput;
+    Reply: AiAnalysisResponse | ApiError;
+  }>(
+    "/api/tickets/:id/ai-analysis/feedback",
+    {
+      schema: {
+        params: ticketParamsSchema,
+        body: aiAnalysisFeedbackBodySchema,
+        response: {
+          200: aiAnalysisResponseSchema,
+          400: apiErrorResponseSchema,
+          401: apiErrorResponseSchema,
+          404: apiErrorResponseSchema,
+          503: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request, reply) => {
+      const viewer = await currentUser(request, authRepository);
+      if (!viewer) {
+        return reply.status(401).send({
+          error: { code: "AUTHENTICATION_REQUIRED", message: "Authentication is required" }
+        });
+      }
+      const ticket = await ticketRepository.findById(request.params.id);
+      if (!ticket || !canAccessTicket(ticket, viewer)) {
+        return reply.status(404).send(ticketNotFound);
+      }
+      if (!aiAnalysisRepository) {
+        return reply.status(503).send({
+          error: { code: "AI_UNAVAILABLE", message: "AI feedback is temporarily unavailable" }
+        });
+      }
+
+      const feedback = await aiAnalysisRepository.setFeedback(
+        ticket.id,
+        viewer.id,
+        request.body.helped
+      );
+      const result = await aiAnalysisRepository.findByTicketId(ticket.id, viewer.id);
+      return toAiAnalysisResponse(result.analysis, {
+        ...feedback,
+        userFeedback: request.body.helped
+      });
     }
   );
 

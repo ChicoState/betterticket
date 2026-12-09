@@ -32,13 +32,21 @@ export const notificationType = pgEnum("notification_type", [
   "ASSIGNED",
   "UNASSIGNED"
 ]);
+export const aiAnalysisStatus = pgEnum("ai_analysis_status", ["AVAILABLE", "UNAVAILABLE"]);
 
 export const users = pgTable("users", {
   id: uuid().defaultRandom().primaryKey(),
   name: varchar({ length: 160 }).notNull(),
   username: varchar({ length: 100 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  role: userRole().notNull()
+  role: userRole().notNull(),
+  aboutMe: varchar("about_me", { length: 500 }),
+  contactEmail: varchar("contact_email", { length: 254 }),
+  contactPhone: varchar("contact_phone", { length: 32 }),
+  publishEmail: boolean("publish_email").default(false).notNull(),
+  publishPhone: boolean("publish_phone").default(false).notNull(),
+  avatarId: uuid("avatar_id").unique(),
+  avatarObjectKey: text("avatar_object_key")
 });
 
 export const sessions = pgTable("sessions", {
@@ -205,10 +213,41 @@ export const ticketVotes = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    value: integer().notNull()
+    value: integer().notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true })
   },
   (table) => [
     uniqueIndex("ticket_votes_ticket_user_idx").on(table.ticketId, table.userId),
     check("ticket_votes_value_check", sql`${table.value} in (-1, 1)`)
   ]
+);
+
+export const ticketAiAnalyses = pgTable("ticket_ai_analyses", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => tickets.id, { onDelete: "cascade" }),
+  status: aiAnalysisStatus().notNull(),
+  summary: text(),
+  category: varchar({ length: 120 }),
+  possibleCauses: text("possible_causes").array(),
+  troubleshootingSteps: text("troubleshooting_steps").array(),
+  possibleSolutions: text("possible_solutions").array(),
+  technicianAssistanceReason: text("technician_assistance_reason"),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+export const ticketAiFeedback = pgTable(
+  "ticket_ai_feedback",
+  {
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    helped: boolean().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [unique("ticket_ai_feedback_ticket_user_unique").on(table.ticketId, table.userId)]
 );

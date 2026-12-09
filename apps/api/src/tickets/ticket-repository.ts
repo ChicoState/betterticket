@@ -1,5 +1,6 @@
 import type {
   CreateTicketInput,
+  PublicSolution,
   ReplyKind,
   TicketPriority,
   TicketReplyStatus,
@@ -8,6 +9,7 @@ import type {
   TicketStatus
 } from "./ticket-contract.js";
 import type { TicketVisibility } from "./ticket-contract.js";
+import type { PublicProfile } from "../profiles/profile-contract.js";
 
 export type { CreateTicketInput } from "./ticket-contract.js";
 export type { TicketPriority, TicketSearch, TicketSort } from "./ticket-contract.js";
@@ -27,6 +29,7 @@ export interface TicketRecord {
   /** The assigned technician's name; omitted means unassigned. */
   assignedTechnicianName?: string | null;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +72,7 @@ export interface ReplyRecord extends VoteState {
   kind: ReplyKind;
   body: string;
   createdByName: string | null;
+  createdByProfile?: PublicProfile | null;
   createdAt: Date;
   endorsements: EndorsementRecord[];
 }
@@ -121,6 +125,7 @@ export type SetTicketVoteResult =
   { type: "updated"; vote: VoteState } | { type: "ticket-not-found" };
 
 export interface TicketRepository {
+  searchPublicSolutions(query: string, limit: number): Promise<PublicSolution[]>;
   create(
     input: CreateTicketInput,
     creator?: TicketCreator | null,

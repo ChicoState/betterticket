@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../app.js";
+import type {
+  AiAnalysisRecord,
+  AiAnalysisRepository,
+  AiFeedbackSummary
+} from "../ai/ai-analysis-repository.js";
+import type { AiAnalysisContent, AiAnalysisProvider } from "../ai/ai-provider.js";
 import {
   canOwnerCompleteTicket,
   canTechnicianChangeStatus,
   ticketStatuses,
+  type PublicSolution,
   type ReplyKind,
   type TicketStatus
 } from "./ticket-contract.js";
@@ -98,7 +105,7 @@ class FakeTicketRepository implements TicketRepository {
   readonly created: CreateTicketInput[] = [];
   readonly creators: Array<{ id: string; name: string } | null> = [];
   readonly listLimits: number[] = [];
-  readonly listSorts: Array<"votes" | "newest" | "priority" | undefined> = [];
+  readonly listSorts: Array<"votes" | "newest" | "priority" | "popular" | undefined> = [];
   readonly historyRequests: Array<{ userId: string; limit: number }> = [];
   readonly listViewers: Array<"USER" | "TECHNICIAN" | null> = [];
   readonly listSearches: Array<TicketSearch | undefined> = [];
@@ -147,10 +154,14 @@ class FakeTicketRepository implements TicketRepository {
     };
   }
 
+  async searchPublicSolutions(): Promise<PublicSolution[]> {
+    return [];
+  }
+
   async listRecent(
     limit: number,
     _viewer?: { id: string; role: "USER" | "TECHNICIAN" } | null,
-    sort?: "votes" | "newest" | "priority",
+    sort?: "votes" | "newest" | "priority" | "popular",
     search?: TicketSearch
   ): Promise<TicketRecord[]> {
     this.listLimits.push(limit);
@@ -266,6 +277,97 @@ const unusedSettingsRepository: SettingsRepository = {
     throw new Error("not used");
   }
 };
+
+describe("POST /api/tickets/solutions/search", () => {
+  it("serves public results and validates the search body", async () => {
+    const repository = new FakeTicketRepository();
+    const solution = {
+      ticketId,
+      title: "Wi-Fi drops",
+      answer: "Reconnect to the network.",
+      sameQuestion: false
+    };
+    const unanswered = {
+      ticketId: "d2d3e33c-cd14-4d82-92a5-99e2bc51c495",
+      title: "Wi-Fi connection fails",
+      answer: null,
+      sameQuestion: false
+    };
+    const search = vi
+      .spyOn(repository, "searchPublicSolutions")
+      .mockResolvedValue([solution, unanswered]);
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "  Wi-Fi  " }
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ solutions: [solution, unanswered] });
+      expect(search).toHaveBeenCalledWith("Wi-Fi", 20);
+
+      const invalid = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "a".repeat(161) }
+      });
+      expect(invalid.statusCode).toBe(400);
+      expect(search).toHaveBeenCalledTimes(1);
+
+      const browse = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "   " }
+      });
+      expect(browse.statusCode).toBe(200);
+      expect(search).toHaveBeenLastCalledWith("", 5);
+    } finally {
+      await app.close();
+    }
+  });
+});
+class FakeAiAnalysisRepository implements AiAnalysisRepository {
+  saved: Array<{ ticketId: string; content: AiAnalysisContent | null }> = [];
+  feedback: AiFeedbackSummary = { helpfulCount: 0, notHelpfulCount: 0, userFeedback: null };
+  record: AiAnalysisRecord | null = null;
+
+  async findByTicketId(): Promise<{
+    analysis: AiAnalysisRecord | null;
+    feedback: AiFeedbackSummary;
+  }> {
+    return { analysis: this.record, feedback: this.feedback };
+  }
+
+  async save(ticketId: string, content: AiAnalysisContent | null): Promise<void> {
+    this.saved.push({ ticketId, content });
+    this.record = {
+      ticketId,
+      status: content ? "AVAILABLE" : "UNAVAILABLE",
+      content,
+      generatedAt: new Date("2026-09-28T18:00:00.000Z")
+    };
+  }
+
+  async setFeedback(
+    _ticketId: string,
+    _userId: string,
+    helped: boolean
+  ): Promise<AiFeedbackSummary> {
+    this.feedback = {
+      helpfulCount: helped ? 1 : 0,
+      notHelpfulCount: helped ? 0 : 1,
+      userFeedback: helped
+    };
+    return this.feedback;
+  }
+}
 
 describe("POST /api/tickets", () => {
   const apps: Array<ReturnType<typeof buildApp>> = [];
@@ -567,6 +669,7 @@ describe("POST /api/tickets", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -605,6 +708,164 @@ describe("POST /api/tickets", () => {
         message: "The ticket request could not be completed"
       }
     });
+  });
+
+  it("persists best-effort AI analysis without changing the ticket status", async () => {
+    const repository = new FakeTicketRepository();
+    const aiRepository = new FakeAiAnalysisRepository();
+    const provider: AiAnalysisProvider = {
+      generate: vi.fn().mockResolvedValue({
+        summary: "The laptop does not start.",
+        category: "Startup issue",
+        possibleCauses: ["Power delivery problem"],
+        troubleshootingSteps: ["Try a known-good charger"],
+        possibleSolutions: ["Ask IT to inspect the power path"],
+        technicianAssistanceReason: "Escalate if it stays unresponsive."
+      })
+    };
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      aiAnalysisProvider: provider,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { title: "Laptop", description: "It will not start.", setup: "Laptop" }
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: "OPEN" });
+    expect(aiRepository.saved[0]?.content?.summary).toBe("The laptop does not start.");
+  });
+
+  it("keeps ticket creation successful when AI generation fails", async () => {
+    const repository = new FakeTicketRepository();
+    const aiRepository = new FakeAiAnalysisRepository();
+    const provider: AiAnalysisProvider = {
+      generate: vi.fn().mockRejectedValue(new Error("provider unavailable"))
+    };
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      aiAnalysisProvider: provider,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tickets",
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { title: "Laptop", description: "It will not start.", setup: "Laptop" }
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: "OPEN" });
+    expect(aiRepository.saved[0]?.content).toBeNull();
+  });
+});
+
+describe("AI analysis routes", () => {
+  const apps: Array<ReturnType<typeof buildApp>> = [];
+  const privateTicket: TicketRecord = {
+    id: ticketId,
+    title: "Private laptop issue",
+    description: "It will not start.",
+    setup: "Laptop",
+    additionalInformation: null,
+    status: "OPEN",
+    priority: "MEDIUM",
+    visibility: "PRIVATE",
+    creatorUserId: "bb97588e-0e8b-49e1-980b-4b9207121898",
+    assignedTechnicianId: null,
+    createdByName: "Uma User",
+    createdAt: new Date("2026-09-28T18:00:00.000Z"),
+    updatedAt: new Date("2026-09-28T18:00:00.000Z")
+  };
+
+  afterEach(async () => {
+    await Promise.all(apps.splice(0).map((app) => app.close()));
+  });
+
+  function createAiApp(aiRepository: FakeAiAnalysisRepository) {
+    const repository = new FakeTicketRepository([privateTicket]);
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      aiAnalysisRepository: aiRepository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+    return app;
+  }
+
+  it("denies analysis to a user who cannot access the ticket", async () => {
+    const app = createAiApp(new FakeAiAnalysisRepository());
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${ticketId}/ai-analysis`,
+      headers: { cookie: "betterticket_session=other-user-session" }
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("allows technicians to review analysis and authenticated users to submit feedback", async () => {
+    const aiRepository = new FakeAiAnalysisRepository();
+    aiRepository.record = {
+      ticketId,
+      status: "AVAILABLE",
+      content: {
+        summary: "It will not start.",
+        category: "Startup issue",
+        possibleCauses: ["Power delivery problem"],
+        troubleshootingSteps: ["Try a known-good charger"],
+        possibleSolutions: ["Ask IT to inspect the power path"],
+        technicianAssistanceReason: "Escalate if it stays unresponsive."
+      },
+      generatedAt: new Date("2026-09-28T18:00:00.000Z")
+    };
+    const app = createAiApp(aiRepository);
+
+    const technicianResponse = await app.inject({
+      method: "GET",
+      url: `/api/tickets/${ticketId}/ai-analysis`,
+      headers: { cookie: "betterticket_session=technician-session" }
+    });
+    expect(technicianResponse.statusCode).toBe(200);
+    expect(technicianResponse.json()).toMatchObject({ status: "AVAILABLE" });
+
+    const feedbackResponse = await app.inject({
+      method: "POST",
+      url: `/api/tickets/${ticketId}/ai-analysis/feedback`,
+      headers: { cookie: "betterticket_session=user-session" },
+      payload: { helped: true }
+    });
+    expect(feedbackResponse.statusCode).toBe(200);
+    expect(feedbackResponse.json()).toMatchObject({ feedback: { userFeedback: true } });
+  });
+
+  it("requires authentication before accepting feedback", async () => {
+    const app = createAiApp(new FakeAiAnalysisRepository());
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/tickets/${ticketId}/ai-analysis/feedback`,
+      payload: { helped: true }
+    });
+
+    expect(response.statusCode).toBe(401);
   });
 });
 
@@ -741,6 +1002,23 @@ describe("GET /api/tickets", () => {
     expect(response.statusCode).toBe(200);
     expect(repository.listLimits).toEqual([100]);
     expect(repository.listSorts).toEqual(["priority"]);
+  });
+
+  it("accepts popular sorting and passes it to the repository", async () => {
+    const repository = new FakeTicketRepository();
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    apps.push(app);
+
+    const response = await app.inject({ method: "GET", url: "/api/tickets?sort=popular" });
+
+    expect(response.statusCode).toBe(200);
+    expect(repository.listSorts).toEqual(["popular"]);
   });
 
   it("ignores unknown list query parameters and rejects unknown sort values", async () => {
@@ -931,6 +1209,7 @@ describe("GET /api/tickets", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1340,6 +1619,7 @@ describe("GET /api/tickets/:id", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1373,6 +1653,7 @@ describe("GET /api/tickets/:id", () => {
       findById: vi.fn().mockRejectedValue(new Error("password=database-secret")),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1422,6 +1703,7 @@ describe("PATCH /api/tickets/:ticketId/assignment", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1591,6 +1873,7 @@ describe("PATCH /api/tickets/:ticketId/status", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1767,6 +2050,8 @@ describe("PATCH /api/tickets/:ticketId/priority", () => {
     sessionRepository: AuthRepository = authRepository
   ) {
     const updatePriority = vi.fn().mockResolvedValue(result);
+    const searchPublicSolutions = vi.fn().mockResolvedValue([]);
+
     const repository = {
       create: vi.fn(),
       listRecent: vi.fn(),
@@ -1780,6 +2065,7 @@ describe("PATCH /api/tickets/:ticketId/priority", () => {
       assignTechnician: vi.fn(),
       updateStatus: vi.fn(),
       updatePriority,
+      searchPublicSolutions,
       endorseReply: vi.fn(),
       withdrawEndorsement: vi.fn()
     } as TicketRepository;
@@ -1881,6 +2167,7 @@ describe("PATCH /api/tickets/:ticketId/priority", () => {
       .fn()
       .mockResolvedValueOnce({ type: "updated", ticket: { ...baseTicket, priority: "LOW" } })
       .mockResolvedValueOnce({ type: "updated", ticket: { ...baseTicket, priority: "HIGH" } });
+    const searchPublicSolutions = vi.fn().mockResolvedValue([]);
     const repository = {
       create: vi.fn(),
       listRecent: vi.fn(),
@@ -1894,6 +2181,7 @@ describe("PATCH /api/tickets/:ticketId/priority", () => {
       assignTechnician: vi.fn(),
       updateStatus: vi.fn(),
       updatePriority,
+      searchPublicSolutions,
       endorseReply: vi.fn(),
       withdrawEndorsement: vi.fn()
     } as TicketRepository;
@@ -2027,6 +2315,7 @@ describe("POST /api/tickets/:id/complete", () => {
   });
 
   function buildCompleteApp(result: CompleteTicketResult) {
+    const searchPublicSolutions = vi.fn().mockResolvedValue([]);
     const repository: TicketRepository = {
       create: vi.fn(),
       listRecent: vi.fn(),
@@ -2040,6 +2329,7 @@ describe("POST /api/tickets/:id/complete", () => {
       assignTechnician: vi.fn(),
       updateStatus: vi.fn(),
       updatePriority: vi.fn(),
+      searchPublicSolutions,
       completeTicket: vi.fn().mockResolvedValue(result),
       endorseReply: vi.fn(),
       withdrawEndorsement: vi.fn()
@@ -2215,6 +2505,7 @@ describe("ticket replies", () => {
         findById: vi.fn(),
         createReply: vi.fn(),
         listRecentReplies: vi.fn(),
+        searchPublicSolutions: vi.fn(),
         listTicketVotes: vi.fn(),
         getTicketVote: vi.fn(),
         setTicketVote: vi.fn(),
@@ -2411,6 +2702,7 @@ describe("ticket replies", () => {
         findById: vi.fn().mockResolvedValue(storedTicket),
         createReply: vi.fn().mockRejectedValue(new Error("password=database-secret")),
         listRecentReplies: vi.fn(),
+        searchPublicSolutions: vi.fn(),
         listTicketVotes: vi.fn(),
         getTicketVote: vi.fn(),
         setTicketVote: vi.fn(),

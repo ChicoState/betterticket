@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 
 import { createDatabase } from "./client.js";
 import { PostgresTicketRepository } from "./postgres-ticket-repository.js";
+import { PostgresProfileRepository } from "./postgres-profile-repository.js";
 import {
   ticketStatuses,
   type TicketPriority,
@@ -68,6 +69,275 @@ describe("PostgresTicketRepository", () => {
     expect(created.createdAt).toBeInstanceOf(Date);
     expect(created.updatedAt).toBeInstanceOf(Date);
     expect(created.replyStatus).toBe("OPEN");
+  });
+
+  it("finds public answers and distinguishes duplicate questions from related tickets", async () => {
+    const repository = new PostgresTicketRepository(database);
+    await database.insert(users).values({
+      id: actorId,
+      name: "IT Technician",
+      username: "solution.tech",
+      passwordHash: "unused",
+      role: "TECHNICIAN"
+    });
+
+    async function createQuestion(
+      title: string,
+      visibility: "PUBLIC" | "AUTHENTICATED" | "PRIVATE",
+      endorsed: boolean
+    ) {
+      const ticket = await repository.create({
+        title,
+        visibility,
+        description: "Connection drops",
+        setup: "Laptop"
+      });
+      const result = await repository.createReply(
+        ticket.id,
+        "Reconnect to the network.",
+        "SOLUTION"
+      );
+      if (result.type !== "created") throw new Error("Expected a solution reply");
+      if (endorsed) {
+        await repository.endorseReply(ticket.id, result.reply.id, actorId, {
+          notes: null,
+          markResolved: false
+        });
+      }
+      return { ticket, reply: result.reply };
+    }
+
+    const publicQuestion = await createQuestion("Wi-Fi keeps dropping", "PUBLIC", true);
+    const second = await repository.createReply(
+      publicQuestion.ticket.id,
+      "Try another access point.",
+      "SOLUTION"
+    );
+    if (second.type !== "created") throw new Error("Expected a solution reply");
+    await database
+      .update(ticketReplies)
+      .set({ createdAt: new Date("2100-01-01") })
+      .where(eq(ticketReplies.id, second.reply.id));
+    await repository.endorseReply(publicQuestion.ticket.id, second.reply.id, actorId, {
+      notes: null,
+      markResolved: false
+    });
+    await createQuestion("Wi-Fi private", "PRIVATE", true);
+    await createQuestion("Wi-Fi internal", "AUTHENTICATED", true);
+    const unendorsed = await createQuestion("Wi-Fi unanswered", "PUBLIC", false);
+    const noReplies = await repository.create({
+      title: "Scanner offline",
+      description: "The scan button is disabled",
+      setup: "Office scanner"
+    });
+    const other = await createQuestion("Printer offline", "PUBLIC", false);
+    await database
+      .update(tickets)
+      .set({ status: "RESOLVED" })
+      .where(eq(tickets.id, other.ticket.id));
+
+    expect(await repository.searchPublicSolutions("Wi-Fi randomly drops!", 10)).toEqual(
+      expect.arrayContaining([
+        {
+          ticketId: publicQuestion.ticket.id,
+          title: publicQuestion.ticket.title,
+          answer: publicQuestion.reply.body,
+          sameQuestion: false
+        },
+        {
+          ticketId: other.ticket.id,
+          title: other.ticket.title,
+          answer: other.reply.body,
+          sameQuestion: false
+        }
+      ])
+    );
+    expect(await repository.searchPublicSolutions("printer", 10)).toEqual([
+      {
+        ticketId: other.ticket.id,
+        title: other.ticket.title,
+        answer: other.reply.body,
+        sameQuestion: false
+      }
+    ]);
+    expect(await repository.searchPublicSolutions("Printer is offline!", 1)).toEqual([
+      {
+        ticketId: other.ticket.id,
+        title: other.ticket.title,
+        answer: other.reply.body,
+        sameQuestion: true
+      }
+    ]);
+    const related = await repository.searchPublicSolutions("Printer is not offline", 10);
+    expect(related).toContainEqual({
+      ticketId: other.ticket.id,
+      title: other.ticket.title,
+      answer: other.reply.body,
+      sameQuestion: false
+    });
+    expect(await repository.searchPublicSolutions("Scanner is offline", 1)).toEqual([
+      { ticketId: noReplies.id, title: noReplies.title, answer: null, sameQuestion: true }
+    ]);
+    expect(await repository.searchPublicSolutions("Wi-Fi unanswered", 1)).toEqual([
+      {
+        ticketId: unendorsed.ticket.id,
+        title: unendorsed.ticket.title,
+        answer: null,
+        sameQuestion: true
+      }
+    ]);
+    expect(await repository.searchPublicSolutions("unrelated (' !", 10)).toEqual([]);
+  });
+
+  it("browses only public questions with positive net votes, highest score first", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const voters = await database
+      .insert(users)
+      .values(
+        ["first", "second", "third"].map((username) => ({
+          username,
+          name: username,
+          role: "USER" as const,
+          passwordHash: "unused"
+        }))
+      )
+      .returning();
+    const [popular, answered, unvoted, tied, negative, restricted] = await database
+      .insert(tickets)
+      .values(
+        [
+          { title: "Wi-Fi drops" },
+          { title: "Scanner stops", status: "RESOLVED" as const },
+          { title: "Unvoted printer question" },
+          { title: "Mixed votes" },
+          { title: "Downvoted question" },
+          { title: "Restricted question", visibility: "PRIVATE" as const }
+        ].map((question) => ({ description: "Description", setup: "Setup", ...question }))
+      )
+      .returning();
+    await repository.createReply(answered.id, "Restart the scanner.", "SOLUTION");
+    await database.insert(ticketVotes).values([
+      { ticketId: popular.id, userId: voters[0].id, value: 1 },
+      { ticketId: popular.id, userId: voters[1].id, value: 1 },
+      { ticketId: popular.id, userId: voters[2].id, value: 1 },
+      { ticketId: answered.id, userId: voters[0].id, value: 1 },
+      { ticketId: tied.id, userId: voters[0].id, value: 1 },
+      { ticketId: tied.id, userId: voters[1].id, value: -1 },
+      { ticketId: negative.id, userId: voters[0].id, value: -1 },
+      { ticketId: restricted.id, userId: voters[0].id, value: 1 }
+    ]);
+
+    const browse = await repository.searchPublicSolutions("", 10);
+    expect(browse.map(({ ticketId }) => ticketId)).toEqual([popular.id, answered.id]);
+    expect(await repository.searchPublicSolutions("", 1)).toEqual([browse[0]]);
+    expect(await repository.searchPublicSolutions(unvoted.title, 10)).toContainEqual({
+      ticketId: unvoted.id,
+      title: unvoted.title,
+      answer: null,
+      sameQuestion: true
+    });
+  });
+
+  it("shows the solution with the most upvotes on a public question", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const [firstVoter, secondVoter, thirdVoter] = await database
+      .insert(users)
+      .values([
+        { username: "first", name: "First", role: "TECHNICIAN", passwordHash: "unused" },
+        { username: "second", name: "Second", role: "USER", passwordHash: "unused" },
+        { username: "third", name: "Third", role: "USER", passwordHash: "unused" }
+      ])
+      .returning();
+    const ticket = await repository.create({
+      title: "Printer offline",
+      description: "Print jobs are stuck.",
+      setup: "Office printer"
+    });
+    const [firstSolution, secondSolution, comment] = await database
+      .insert(ticketReplies)
+      .values([
+        { ticketId: ticket.id, body: "Restart the printer.", kind: "SOLUTION" },
+        { ticketId: ticket.id, body: "Reconnect the printer to Wi-Fi.", kind: "SOLUTION" },
+        { ticketId: ticket.id, body: "I have this problem too.", kind: "COMMENT" }
+      ])
+      .returning();
+    await database.insert(ticketVotes).values({
+      ticketId: ticket.id,
+      userId: firstVoter.id,
+      value: 1
+    });
+    await repository.setReplyVote(ticket.id, comment.id, firstVoter.id, 1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([{ answer: null }]);
+
+    await repository.endorseReply(ticket.id, firstSolution.id, firstVoter.id, {
+      notes: null,
+      markResolved: false
+    });
+    await repository.setReplyVote(ticket.id, firstSolution.id, firstVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, firstVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, secondVoter.id, 1);
+    await repository.setReplyVote(ticket.id, secondSolution.id, thirdVoter.id, -1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: secondSolution.body }
+    ]);
+    expect(await repository.searchPublicSolutions("printer", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: secondSolution.body }
+    ]);
+
+    await repository.setReplyVote(ticket.id, secondSolution.id, secondVoter.id, -1);
+    expect(await repository.searchPublicSolutions("", 5)).toMatchObject([
+      { ticketId: ticket.id, answer: firstSolution.body }
+    ]);
+  });
+
+  it("projects current public profile fields into attributed tickets and replies", async () => {
+    const [owner] = await database
+      .insert(users)
+      .values({
+        name: "Original Name",
+        username: "profile-owner",
+        passwordHash: "unused",
+        role: "USER"
+      })
+      .returning();
+    if (!owner) throw new Error("User insert failed");
+    const repository = new PostgresTicketRepository(database);
+    const profileRepository = new PostgresProfileRepository(database);
+    const created = await repository.create(
+      { title: "Printer issue", description: "Pages are blank", setup: "Office printer" },
+      owner
+    );
+    await repository.createReply(created.id, "Try another cartridge", "SOLUTION", owner);
+    await profileRepository.updateOwn(owner.id, {
+      name: "New Name",
+      aboutMe: "Help desk volunteer",
+      contactEmail: "owner@example.com",
+      contactPhone: "+1 555 123 4567",
+      publishEmail: true,
+      publishPhone: false
+    });
+    const current = await repository.findById(created.id);
+    const [reply] = await repository.listRecentReplies(created.id, 10);
+    expect(current?.createdByName).toBe("New Name");
+    expect(current?.createdByProfile).toEqual({
+      name: "New Name",
+      aboutMe: "Help desk volunteer",
+      contactEmail: "owner@example.com",
+      contactPhone: null,
+      avatarUrl: null
+    });
+    expect(reply?.createdByProfile).toEqual(current?.createdByProfile);
+
+    const anonymous = await repository.create(
+      {
+        title: "Private attribution",
+        description: "Identity hidden",
+        setup: "Office printer",
+        postAnonymously: true
+      },
+      owner
+    );
+    expect((await repository.findById(anonymous.id))?.createdByProfile).toBeNull();
   });
 
   it("creates attachment metadata with its ticket and retrieves it only by matching IDs", async () => {
@@ -592,6 +862,99 @@ describe("PostgresTicketRepository", () => {
       "Low newest"
     ]);
     expect(await titles(3)).toEqual(["High newer", "High older", "Medium newer"]);
+  });
+
+  it("ranks only visible tickets with positive recent net votes before limiting", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const voters = await database
+      .insert(users)
+      .values(
+        ["one", "two", "three"].map((name) => ({
+          name,
+          username: `popular.${name}`,
+          passwordHash: "unused",
+          role: "USER" as const
+        }))
+      )
+      .returning();
+    const create = (title: string, visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") =>
+      repository.create({ title, description: "Printer issue", setup: "Printer", visibility });
+    const legacy = await create("Legacy printer");
+    const expired = await create("Expired printer");
+    const neutral = await create("Neutral printer");
+    const supported = await create("Supported printer");
+    const top = await create("Top printer");
+    const secret = await create("Secret printer", "PRIVATE");
+    const recent = new Date();
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await database.insert(ticketVotes).values([
+      { ticketId: legacy.id, userId: voters[0]!.id, value: 1 },
+      { ticketId: expired.id, userId: voters[0]!.id, value: 1, changedAt: old },
+      { ticketId: neutral.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: neutral.id, userId: voters[1]!.id, value: -1, changedAt: recent },
+      { ticketId: supported.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: top.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: top.id, userId: voters[1]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[0]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[1]!.id, value: 1, changedAt: recent },
+      { ticketId: secret.id, userId: voters[2]!.id, value: 1, changedAt: recent }
+    ]);
+
+    expect(
+      (await repository.listRecent(10, null, "popular")).map((ticket) => ticket.title)
+    ).toEqual(["Top printer", "Supported printer"]);
+    expect((await repository.listRecent(1, null, "popular")).map((ticket) => ticket.title)).toEqual(
+      ["Top printer"]
+    );
+    expect(
+      (
+        await repository.listRecent(10, null, "popular", { terms: ["supported"], match: "all" })
+      ).map((ticket) => ticket.title)
+    ).toEqual(["Supported printer"]);
+    expect(
+      await repository.listRecent(10, null, "popular", { terms: ["legacy"], match: "all" })
+    ).toEqual([]);
+    expect(
+      (await repository.listRecent(10, null, "popular", { terms: ["legacy"], match: "any" })).map(
+        (ticket) => ticket.title
+      )
+    ).toEqual(["Legacy printer"]);
+  });
+
+  it("records vote changes without refreshing unchanged votes", async () => {
+    const repository = new PostgresTicketRepository(database);
+    const [voter] = await database
+      .insert(users)
+      .values({ name: "Voter", username: "popular.voter", passwordHash: "unused", role: "USER" })
+      .returning();
+    const ticket = await repository.create({
+      title: "Printer",
+      description: "Issue",
+      setup: "Setup"
+    });
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await database
+      .update(ticketVotes)
+      .set({ changedAt: old })
+      .where(eq(ticketVotes.ticketId, ticket.id));
+
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    expect((await database.select().from(ticketVotes))[0]?.changedAt).toEqual(old);
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
+
+    await repository.setTicketVote(ticket.id, voter!.id, -1);
+    expect((await database.select().from(ticketVotes))[0]?.changedAt?.getTime()).toBeGreaterThan(
+      old.getTime()
+    );
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
+
+    await repository.setTicketVote(ticket.id, voter!.id, 1);
+    expect((await repository.listRecent(10, null, "popular")).map((item) => item.id)).toEqual([
+      ticket.id
+    ]);
+    await repository.setTicketVote(ticket.id, voter!.id, null);
+    expect(await repository.listRecent(10, null, "popular")).toEqual([]);
   });
 
   it("persists and returns every approved ticket status", async () => {

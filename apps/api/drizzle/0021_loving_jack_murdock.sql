@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_votes" ADD COLUMN "changed_at" timestamp with time zone;

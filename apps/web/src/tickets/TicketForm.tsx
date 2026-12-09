@@ -1,10 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { createTicket, ticketPath, type CreateTicketInput } from "./ticket-api.js";
+import { RelatedQuestions, QuestionList } from "./CommonQuestions.js";
+import {
+  createTicket,
+  searchPublicSolutions,
+  ticketPath,
+  type CreateTicketInput,
+  type PublicSolution
+} from "./ticket-api.js";
 import { TicketAttachmentInput } from "./TicketAttachmentInput.js";
 
 type SubmissionState =
   | { type: "idle" }
+  | { type: "checking" }
+  | { type: "review"; solutions: PublicSolution[] }
   | { type: "submitting" }
   | { type: "success"; ticketId: string }
   | { type: "error" };
@@ -33,17 +42,49 @@ interface TicketFormProps {
 }
 
 export function TicketForm({ onTitleChange }: TicketFormProps) {
+  const [title, setTitle] = useState("");
   const [submission, setSubmission] = useState<SubmissionState>(initialState);
   const [attachments, setAttachments] = useState<File[]>([]);
 
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const isReviewing = submission.type === "review";
+  const hasAnswer =
+    isReviewing && submission.solutions.some((solution) => solution.answer !== null);
+  const isChecking = submission.type === "checking";
+  const isSubmitting = submission.type === "submitting";
+  const isBusy = isChecking || isSubmitting;
+
+  useEffect(() => {
+    if (isReviewing) reviewHeading.current?.focus();
+  }, [isReviewing]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isBusy || isReviewing) return;
+
     const form = event.currentTarget;
+    const input = readFormInput(form);
+    setSubmission({ type: "checking" });
+
+    const solutions = await searchPublicSolutions(input.title, AbortSignal.timeout(3_000)).catch(
+      () => []
+    );
+    const matches = solutions.filter((solution) => solution.sameQuestion).slice(0, 3);
+    if (matches.length > 0) {
+      setSubmission({ type: "review", solutions: matches });
+      return;
+    }
+
+    await submitTicket(form, input);
+  }
+
+  async function submitTicket(form: HTMLFormElement, input: CreateTicketInput) {
     setSubmission({ type: "submitting" });
 
     try {
-      const ticket = await createTicket({ ...readFormInput(form), attachments });
+      const ticket = await createTicket({ ...input, attachments });
       form.reset();
+      setTitle("");
       setAttachments([]);
       onTitleChange?.("");
       setSubmission({ type: "success", ticketId: ticket.id });
@@ -52,11 +93,9 @@ export function TicketForm({ onTitleChange }: TicketFormProps) {
     }
   }
 
-  const isSubmitting = submission.type === "submitting";
-
   return (
     <form className="ticket-form" onSubmit={handleSubmit}>
-      <fieldset disabled={isSubmitting}>
+      <fieldset disabled={isBusy}>
         <legend>Issue details</legend>
 
         <div className="field">
@@ -69,11 +108,19 @@ export function TicketForm({ onTitleChange }: TicketFormProps) {
             name="title"
             type="text"
             maxLength={160}
+            value={title}
+            onChange={(event) => {
+              const nextTitle = event.currentTarget.value;
+              setTitle(nextTitle);
+              onTitleChange?.(nextTitle);
+              if (isReviewing) setSubmission(initialState);
+            }}
             aria-describedby="title-hint"
-            onChange={(event) => onTitleChange?.(event.target.value)}
             required
           />
         </div>
+
+        {!isBusy && !isReviewing ? <RelatedQuestions title={title} /> : null}
 
         <div className="field">
           <label htmlFor="priority">Priority</label>
@@ -166,9 +213,36 @@ export function TicketForm({ onTitleChange }: TicketFormProps) {
 
         <TicketAttachmentInput files={attachments} onChange={setAttachments} />
 
-        <button className="submit-button" type="submit">
-          {isSubmitting ? "Creating ticket…" : "Create ticket"}
-        </button>
+        {submission.type === "review" ? (
+          <section className="related-solutions" aria-labelledby="existing-answer-title">
+            <h2 id="existing-answer-title" ref={reviewHeading} tabIndex={-1}>
+              {hasAnswer
+                ? "This question already has an answer"
+                : "This question already has a ticket"}
+            </h2>
+            <p>
+              {hasAnswer
+                ? "Try the existing solution first. If you still need help, you can create a ticket."
+                : "View the existing ticket for updates before creating another one."}
+            </p>
+            <QuestionList solutions={submission.solutions} expanded />
+            <button
+              className="submit-button"
+              type="button"
+              onClick={(event) => {
+                const form = event.currentTarget.form;
+                if (form?.reportValidity()) void submitTicket(form, readFormInput(form));
+              }}
+            >
+              Create ticket anyway
+            </button>
+          </section>
+        ) : (
+          <button className="submit-button" type="submit">
+            {isSubmitting ? "Creating ticket…" : "Create ticket"}
+          </button>
+        )}
+        {isChecking ? <p role="status">Checking for an existing ticket…</p> : null}
       </fieldset>
 
       <div className="submission-message" aria-live="polite">

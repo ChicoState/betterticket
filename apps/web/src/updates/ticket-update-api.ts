@@ -4,6 +4,7 @@ import {
   type TicketPriority,
   type TicketStatus
 } from "../tickets/ticket-api.js";
+import { isPublicProfile, type PublicProfile } from "../profiles/profile-api.js";
 
 export interface TicketUpdateSummary {
   ticketId: string;
@@ -14,6 +15,8 @@ export interface TicketUpdateSummary {
   newSolutionCount: number;
   newCommentCount: number;
   hasStatusChange: boolean;
+  createdByName?: string | null;
+  createdByProfile?: PublicProfile | null;
 }
 
 export interface TicketUpdateList {
@@ -23,7 +26,13 @@ export interface TicketUpdateList {
 
 export interface TicketUpdateDetails {
   ticketId: string;
-  solutions: Array<{ id: string; body: string; createdByName: string | null; createdAt: string }>;
+  solutions: Array<{
+    id: string;
+    body: string;
+    createdByName: string | null;
+    createdByProfile?: PublicProfile | null;
+    createdAt: string;
+  }>;
   statusChange: {
     previousStatus: TicketStatus;
     newStatus: TicketStatus;
@@ -46,7 +55,13 @@ function isSummary(value: unknown): value is TicketUpdateSummary {
     Number(summary.newSolutionCount) >= 0 &&
     Number.isInteger(summary.newCommentCount) &&
     Number(summary.newCommentCount) >= 0 &&
-    typeof summary.hasStatusChange === "boolean"
+    typeof summary.hasStatusChange === "boolean" &&
+    (summary.createdByName === undefined ||
+      typeof summary.createdByName === "string" ||
+      summary.createdByName === null) &&
+    (summary.createdByProfile === undefined ||
+      summary.createdByProfile === null ||
+      isPublicProfile(summary.createdByProfile))
   );
 }
 
@@ -78,6 +93,9 @@ function isSolution(value: unknown): value is TicketUpdateDetails["solutions"][n
     typeof solution.id === "string" &&
     typeof solution.body === "string" &&
     (typeof solution.createdByName === "string" || solution.createdByName === null) &&
+    (solution.createdByProfile === undefined ||
+      solution.createdByProfile === null ||
+      isPublicProfile(solution.createdByProfile)) &&
     typeof solution.createdAt === "string"
   );
 }

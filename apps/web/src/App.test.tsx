@@ -282,6 +282,120 @@ describe("App", () => {
     expect(fetch).toHaveBeenCalledWith("/api/sessions/current");
   });
 
+  it("shows answers immediately and links to the original ticket", async () => {
+    window.history.pushState({}, "", "/common-questions");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, request?: RequestInit) => {
+        if (url === "/api/sessions/current")
+          return Promise.resolve(new Response(null, { status: 401 }));
+        const { query } = JSON.parse(String(request?.body)) as { query: string };
+        return Promise.resolve(
+          Response.json({
+            solutions:
+              query === "printer"
+                ? []
+                : [
+                    {
+                      ticketId: "wifi-ticket",
+                      title: "Wi-Fi drops",
+                      answer: "Reconnect to the network.",
+                      sameQuestion: false
+                    }
+                  ]
+          })
+        );
+      })
+    );
+    render(<App />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Common questions" })).toBeInTheDocument();
+    expect(await screen.findByText("Reconnect to the network.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "View original ticket" })).toHaveAttribute(
+      "href",
+      "/tickets/wifi-ticket"
+    );
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "printer" } });
+    expect(screen.queryByText("Wi-Fi drops")).not.toBeInTheDocument();
+    expect(await screen.findByText("No matching questions found.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create a ticket" })).toHaveAttribute("href", "/new");
+  });
+
+  it("lists and links to public questions when no solutions have been posted", async () => {
+    window.history.pushState({}, "", "/common-questions");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === "/api/sessions/current"
+            ? new Response(null, { status: 401 })
+            : Response.json({
+                solutions: [
+                  {
+                    ticketId: "printer-ticket",
+                    title: "Printer offline",
+                    answer: null,
+                    sameQuestion: false
+                  }
+                ]
+              })
+        )
+      )
+    );
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: "Printer offline" })).toHaveAttribute(
+      "href",
+      "/tickets/printer-ticket"
+    );
+    expect(screen.getByText("No solution yet")).toBeVisible();
+  });
+
+  it("suggests answers from the draft title without blocking submission", async () => {
+    window.history.pushState({}, "", "/new");
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url === "/api/sessions/current"
+          ? // ? new Response(null, { status: 401 })
+            new Response(
+              JSON.stringify({
+                id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
+                name: "Uma User",
+                username: "uma",
+                role: "USER"
+              }),
+              { status: 200, headers: { "content-type": "application/json" } }
+            )
+          : Response.json({
+              solutions: [
+                {
+                  ticketId: "wifi-ticket",
+                  title: "Wi-Fi drops",
+                  answer: "Reconnect to the network.",
+                  sameQuestion: false
+                }
+              ]
+            })
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("Title"), {
+      target: { value: "  Wi-Fi keeps dropping  " }
+    });
+    expect(await screen.findByText("Wi-Fi drops")).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tickets/solutions/search",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ query: "Wi-Fi keeps dropping" })
+      })
+    );
+    expect(screen.getByRole("button", { name: "Create ticket" })).toBeEnabled();
+  });
+
   it("suggests similar tickets beside the form as the title is typed", async () => {
     stubSignedInFetch();
     window.history.pushState({}, "", "/new");

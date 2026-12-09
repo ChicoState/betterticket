@@ -283,6 +283,55 @@ export async function listTickets(
   return body.tickets;
 }
 
+export interface PublicSolution {
+  ticketId: string;
+  title: string;
+  answer: string | null;
+  sameQuestion: boolean;
+}
+
+function isPublicSolution(value: unknown): value is PublicSolution {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ticketId" in value &&
+    typeof value.ticketId === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "answer" in value &&
+    (typeof value.answer === "string" || value.answer === null) &&
+    "sameQuestion" in value &&
+    typeof value.sameQuestion === "boolean"
+  );
+}
+
+export async function searchPublicSolutions(
+  query: string,
+  signal: AbortSignal
+): Promise<PublicSolution[]> {
+  const response = await fetch("/api/tickets/solutions/search", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query }),
+    signal
+  });
+
+  if (!response.ok) throw new Error("Solution search failed");
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("solutions" in body) ||
+    !Array.isArray(body.solutions) ||
+    !body.solutions.every(isPublicSolution)
+  ) {
+    throw new Error("Solution search returned an invalid response");
+  }
+
+  return body.solutions;
+}
+
 export async function listTicketHistory(): Promise<Ticket[]> {
   const response = await fetch("/api/tickets/history");
 

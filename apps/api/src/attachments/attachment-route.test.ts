@@ -14,6 +14,7 @@ import type {
   TicketRepository
 } from "../tickets/ticket-repository.js";
 import type { AttachmentStorage } from "./attachment-storage.js";
+// import { PublicSolution } from "../tickets/ticket-contract.js";
 
 const ticketId = "cc04d84c-9aee-4d35-8af3-999d861aaed6";
 const attachmentId = "18b3475e-d17a-4bb0-8c7b-f287a4d79130";
@@ -77,6 +78,9 @@ class FakeTicketRepository implements TicketRepository {
     );
   }
 
+  async searchPublicSolutions() {
+    return [];
+  }
   async listRecent() {
     return [];
   }

@@ -30,6 +30,7 @@ const ticketRepository: TicketRepository = {
   createReply: vi.fn(),
   listRecentReplies: vi.fn(),
   setReplyVote: vi.fn(),
+  searchPublicSolutions: vi.fn(),
   listTicketVotes: vi.fn(),
   getTicketVote: vi.fn(),
   setTicketVote: vi.fn(),

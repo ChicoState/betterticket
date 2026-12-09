@@ -18,6 +18,8 @@ import {
   replyResponseSchema,
   assignTechnicianBodySchema,
   ticketAssignmentParamsSchema,
+  solutionSearchBodySchema,
+  solutionSearchResponseSchema,
   ticketListLimit,
   ticketListQuerySchema,
   ticketListResponseSchema,
@@ -34,6 +36,7 @@ import {
   type Reply,
   type ReplyEndorsementParams,
   type ReplyList,
+  type PublicSolution,
   type Ticket,
   type TicketAssignmentParams,
   type TicketList,
@@ -124,6 +127,24 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
 ) => {
   await app.register(replyVoteRoutes, { authRepository, ticketRepository });
   await app.register(ticketVoteRoutes, { authRepository, ticketRepository });
+
+  app.post<{ Body: { query: string }; Reply: { solutions: PublicSolution[] } | ApiError }>(
+    "/api/tickets/solutions/search",
+    {
+      schema: {
+        body: solutionSearchBodySchema,
+        response: {
+          200: solutionSearchResponseSchema,
+          400: apiErrorResponseSchema,
+          500: apiErrorResponseSchema
+        }
+      }
+    },
+    async (request) => {
+      const query = request.body.query.trim();
+      return { solutions: await ticketRepository.searchPublicSolutions(query, query ? 20 : 5) };
+    }
+  );
 
   app.post<{ Body: CreateTicketInput; Reply: Ticket | ApiError }>(
     "/api/tickets",

@@ -16,6 +16,7 @@ import type { NotificationRepository } from "./notifications/notification-reposi
 import { notificationRoutes } from "./notifications/notification-route.js";
 import type { SettingsRepository } from "./settings/settings-repository.js";
 import { settingsRoutes } from "./settings/settings-route.js";
+import { technicianRoutes } from "./auth/technician-route.js";
 import { ticketRoutes } from "./tickets/ticket-route.js";
 import type { TicketRepository } from "./tickets/ticket-repository.js";
 import {
@@ -124,6 +125,7 @@ export function buildApp({
   void app.register(multipart);
   void app.register(rateLimit, { global: false });
   void app.register(authRoutes, { authRepository });
+  void app.register(technicianRoutes, { authRepository });
   void app.register(ticketRoutes, {
     authRepository,
     ticketRepository,

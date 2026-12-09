@@ -1292,6 +1292,41 @@ main {
   padding-top: 1.25rem;
 }
 
+.ticket-assignment {
+  margin: 1rem 0 0;
+}
+
+.ticket-assignment-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.ticket-assignment-label {
+  color: #53616a;
+  font-weight: 700;
+}
+
+.ticket-assignment select {
+  min-width: 12rem;
+  max-width: 100%;
+  border: 1px solid #b8c3c0;
+  border-radius: 0.25rem;
+  background: #ffffff;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+}
+
+.ticket-assignment-current {
+  margin: 0;
+}
+
+.ticket-assignment .success-message,
+.ticket-assignment .error-message {
+  margin-top: 0.75rem;
+}
+
 .ticket-progress h2 {
   margin: 0;
   font-size: 1rem;
@@ -1312,6 +1347,18 @@ main {
   padding: 0.55rem 0.8rem;
   font-weight: 750;
   cursor: pointer;
+}
+
+.status-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.status-update-button-back {
+  border-color: #b8c3c0;
+  color: #53616a;
 }
 
 .status-update-button:hover:not(:disabled) {

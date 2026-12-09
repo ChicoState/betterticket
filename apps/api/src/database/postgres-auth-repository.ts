@@ -1,12 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { argon2id, hash, verify } from "argon2";
-import { and, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import { normalizeUsername, type AuthenticatedUser } from "../auth/auth-contract.js";
 import type { AuthRepository, CreatedSession } from "../auth/auth-repository.js";
-import type { CreateUserInput, LoginInput, UserRole } from "../auth/auth-contract.js";
+import type {
+  CreateUserInput,
+  LoginInput,
+  TechnicianSummary,
+  UserRole
+} from "../auth/auth-contract.js";
 import { sessions, users } from "./schema.js";
 import { avatarUrl } from "../profiles/profile-contract.js";
 
@@ -124,5 +129,13 @@ export class PostgresAuthRepository implements AuthRepository {
       .returning();
 
     return user ? withoutPassword(user) : null;
+  }
+
+  async listTechnicians(): Promise<TechnicianSummary[]> {
+    return this.database
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(eq(users.role, "TECHNICIAN"))
+      .orderBy(asc(users.name), asc(users.id));
   }
 }

@@ -1,6 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTicketSearch, ticketSearchMaxTerms } from "./ticket-contract.js";
+import {
+  canTechnicianChangeStatus,
+  parseTicketSearch,
+  ticketSearchMaxTerms,
+  ticketStatuses,
+  type TicketStatus
+} from "./ticket-contract.js";
+
+describe("canTechnicianChangeStatus", () => {
+  const allowed = new Set([
+    "OPEN>UNDER_REVIEW",
+    "UNDER_REVIEW>IN_PROGRESS",
+    "IN_PROGRESS>RESOLVED",
+    "UNDER_REVIEW>OPEN",
+    "IN_PROGRESS>UNDER_REVIEW",
+    "RESOLVED>IN_PROGRESS"
+  ]);
+  const pairs = ticketStatuses.flatMap((from) =>
+    ticketStatuses.map((to): [TicketStatus, TicketStatus] => [from, to])
+  );
+
+  it.each(pairs)("%s -> %s", (from, to) => {
+    expect(canTechnicianChangeStatus(from, to)).toBe(allowed.has(`${from}>${to}`));
+  });
+});
 
 describe("parseTicketSearch", () => {
   it.each([undefined, "", "   ", "\n\t"])("treats %j as no search", (q) => {

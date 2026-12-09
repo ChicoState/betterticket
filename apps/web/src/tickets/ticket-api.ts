@@ -151,6 +151,8 @@ export interface Ticket {
   priority: TicketPriority;
   visibility: TicketVisibility;
   canReply: boolean;
+  assignedTechnicianId?: string | null;
+  assignedTechnicianName?: string | null;
   createdByName: string | null;
   createdByProfile?: PublicProfile | null;
   createdAt: string;
@@ -191,6 +193,10 @@ function isTicketPriority(value: unknown): value is TicketPriority {
   return typeof value === "string" && ticketPriorities.includes(value as TicketPriority);
 }
 
+function isOptionalNullableString(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === "string";
+}
+
 function isTicket(value: unknown): value is Ticket {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -211,6 +217,8 @@ function isTicket(value: unknown): value is Ticket {
     isTicketPriority(ticket.priority) &&
     ticketVisibilities.includes(ticket.visibility as TicketVisibility) &&
     typeof ticket.canReply === "boolean" &&
+    isOptionalNullableString(ticket.assignedTechnicianId) &&
+    isOptionalNullableString(ticket.assignedTechnicianName) &&
     (typeof ticket.createdByName === "string" || ticket.createdByName === null) &&
     (ticket.createdByProfile === undefined ||
       ticket.createdByProfile === null ||
@@ -530,6 +538,75 @@ export async function updateTicketPriority(
   const body: unknown = await response.json();
   if (!isTicket(body)) {
     throw new Error("Ticket priority update returned an invalid response");
+  }
+
+  return body;
+}
+
+/** An IT team member a ticket can be assigned to. */
+export interface Technician {
+  id: string;
+  name: string;
+}
+
+function isTechnician(value: unknown): value is Technician {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const technician = value as Record<string, unknown>;
+  return typeof technician.id === "string" && typeof technician.name === "string";
+}
+
+export async function listTechnicians(): Promise<Technician[]> {
+  const response = await fetch("/api/technicians");
+  if (!response.ok) {
+    throw new Error("Technician lookup failed");
+  }
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("technicians" in body) ||
+    !Array.isArray(body.technicians) ||
+    !body.technicians.every(isTechnician)
+  ) {
+    throw new Error("Technician lookup returned an invalid response");
+  }
+
+  return body.technicians;
+}
+
+export class TicketAssignmentError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | undefined
+  ) {
+    super(message);
+    this.name = "TicketAssignmentError";
+  }
+}
+
+/** Assigns the ticket to a technician, or unassigns it with `null`. */
+export async function assignTicket(
+  ticketId: string,
+  assignedTechnicianId: string | null
+): Promise<Ticket> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/assignment`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ assignedTechnicianId })
+  });
+
+  if (!response.ok) {
+    const { code, message } = await readApiError(response, "Ticket assignment failed");
+    throw new TicketAssignmentError(message, response.status, code);
+  }
+
+  const body: unknown = await response.json();
+  if (!isTicket(body)) {
+    throw new Error("Ticket assignment returned an invalid response");
   }
 
   return body;

@@ -244,6 +244,17 @@ export async function loadExampleData(
           }))
         );
       }
+
+      // Each assigned technician has an unread assignment notification (ADR-022).
+      const assigneeId = userId(example.technician);
+      if (assigneeId) {
+        await transaction.insert(notifications).values({
+          userId: assigneeId,
+          ticketId: ticket.id,
+          type: "ASSIGNED",
+          createdAt: new Date(createdAt.getTime() + 30_000)
+        });
+      }
     }
   });
 }

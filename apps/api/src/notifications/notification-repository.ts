@@ -1,11 +1,14 @@
 import type { TicketStatus } from "../tickets/ticket-contract.js";
+import type { NotificationType } from "./notification-contract.js";
 
 export interface NotificationRecord {
   id: string;
   ticketId: string;
   ticketTitle: string;
-  previousStatus: TicketStatus;
-  newStatus: TicketStatus;
+  type: NotificationType;
+  /** Set for STATUS_CHANGE; null for assignment notifications. */
+  previousStatus: TicketStatus | null;
+  newStatus: TicketStatus | null;
   createdAt: Date;
   readAt: Date | null;
 }

@@ -155,6 +155,13 @@
       "when": 1796701711757,
       "tag": "0021_loving_jack_murdock",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796842714420,
+      "tag": "0022_assignment_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ export class PostgresNotificationRepository implements NotificationRepository {
         id: notifications.id,
         ticketId: notifications.ticketId,
         ticketTitle: tickets.title,
+        type: notifications.type,
         previousStatus: notifications.previousStatus,
         newStatus: notifications.newStatus,
         createdAt: notifications.createdAt,

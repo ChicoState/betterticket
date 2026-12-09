@@ -93,7 +93,8 @@ describe("ticket status notifications", () => {
 
   it.each([
     ["skipped", "OPEN", "IN_PROGRESS"],
-    ["backward", "IN_PROGRESS", "UNDER_REVIEW"],
+    ["skipped backward", "RESOLVED", "UNDER_REVIEW"],
+    ["reopening", "COMPLETED", "RESOLVED"],
     ["completion", "RESOLVED", "COMPLETED"]
   ] as const)("rejects a %s change without notifying", async (_name, from, to) => {
     const owner = await insertUser("owner");

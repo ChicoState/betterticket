@@ -17,6 +17,8 @@ const tickets = [
     priority: "HIGH",
     visibility: "AUTHENTICATED",
     canReply: true,
+    assignedTechnicianId: "8d98734d-647b-4ae5-a9a3-59eb30c160a6",
+    assignedTechnicianName: "Ana Analyst",
     createdByName: "Terry Technician",
     createdAt: "2026-09-29T09:30:00.000Z",
     updatedAt: "2026-09-29T09:30:00.000Z"
@@ -79,6 +81,8 @@ describe("TicketList", () => {
       "Created by Terry Technician"
     );
     expect(within(laptop).getByText(/Created by/)).toHaveTextContent("Created by Anonymous");
+    expect(within(printer).getByText(/Created by/)).toHaveTextContent("Assigned to Ana Analyst");
+    expect(within(laptop).getByText(/Created by/)).toHaveTextContent("Unassigned");
     expect(printer.querySelector("time")).toHaveAttribute("datetime", "2026-09-29T09:30:00.000Z");
     expect(within(printer).getByRole("link", { name: "Printer is offline" })).toHaveAttribute(
       "href",

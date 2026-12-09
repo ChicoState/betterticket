@@ -320,7 +320,11 @@ export function TicketList({ currentUser = null }: { currentUser?: Authenticated
                     Reference <code>{ticket.id.slice(0, 8)}</code> · Submitted{" "}
                     <time dateTime={ticket.createdAt}>{formatCreatedAt(ticket.createdAt)}</time> ·
                     Created by{" "}
-                    <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
+                    <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />{" "}
+                    ·{" "}
+                    {ticket.assignedTechnicianId
+                      ? `Assigned to ${ticket.assignedTechnicianName ?? "an IT team member"}`
+                      : "Unassigned"}
                   </p>
 
                   <p className="ticket-text ticket-excerpt">{ticket.description}</p>

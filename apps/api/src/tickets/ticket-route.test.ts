@@ -92,6 +92,12 @@ class FakeAuthRepository implements AuthRepository {
     user.role = role;
     return { ...user };
   }
+
+  async listTechnicians() {
+    return [...this.sessions.values()]
+      .filter((user) => user.role === "TECHNICIAN")
+      .map(({ id, name }) => ({ id, name }));
+  }
 }
 
 const authRepository = new FakeAuthRepository();
@@ -469,6 +475,7 @@ describe("POST /api/tickets", () => {
       visibility: "PUBLIC",
       canReply: true,
       assignedTechnicianId: null,
+      assignedTechnicianName: null,
       createdByName: "Uma User",
       createdAt: "2026-09-28T18:00:00.000Z",
       updatedAt: "2026-09-28T18:00:00.000Z"
@@ -934,6 +941,7 @@ describe("GET /api/tickets", () => {
           visibility: "PUBLIC",
           canReply: true,
           assignedTechnicianId: null,
+          assignedTechnicianName: null,
           createdByName: null,
           createdAt: "2026-09-29T09:30:00.000Z",
           updatedAt: "2026-09-29T09:30:00.000Z",
@@ -952,6 +960,7 @@ describe("GET /api/tickets", () => {
           visibility: "PUBLIC",
           canReply: true,
           assignedTechnicianId: null,
+          assignedTechnicianName: null,
           createdByName: null,
           createdAt: "2026-09-28T18:00:00.000Z",
           updatedAt: "2026-09-28T18:00:00.000Z",
@@ -1609,6 +1618,7 @@ describe("GET /api/tickets/:id", () => {
     expect(creatorUserId).toBeNull();
     expect(response.json()).toEqual({
       ...publicTicketResponse,
+      assignedTechnicianName: null,
       replyStatus: "OPEN",
       canManageReplyStatus: false,
       canReply: true,
@@ -1810,6 +1820,7 @@ describe("PATCH /api/tickets/:ticketId/assignment", () => {
       visibility: "PUBLIC",
       creatorUserId: null,
       assignedTechnicianId,
+      assignedTechnicianName: assignedTechnicianId ? "Terry Technician" : null,
       createdByName: null,
       createdAt: new Date("2026-09-28T18:00:00.000Z"),
       updatedAt
@@ -1824,8 +1835,16 @@ describe("PATCH /api/tickets/:ticketId/assignment", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(repository.assignTechnician).toHaveBeenCalledWith(ticketId, assignedTechnicianId);
-    expect(response.json()).toMatchObject({ assignedTechnicianId, status: "OPEN" });
+    expect(repository.assignTechnician).toHaveBeenCalledWith(
+      ticketId,
+      assignedTechnicianId,
+      technicianId
+    );
+    expect(response.json()).toMatchObject({
+      assignedTechnicianId,
+      assignedTechnicianName: assignedTechnicianId ? "Terry Technician" : null,
+      status: "OPEN"
+    });
   });
 
   it("rejects a selected user who is not a technician", async () => {
@@ -2172,6 +2191,7 @@ describe("PATCH /api/tickets/:ticketId/priority", () => {
       visibility: "PRIVATE",
       canReply: false,
       assignedTechnicianId: technicianId,
+      assignedTechnicianName: null,
       createdByName: "Uma User",
       createdAt: baseTicket.createdAt.toISOString(),
       updatedAt: baseTicket.updatedAt.toISOString()
@@ -2288,7 +2308,9 @@ describe("canTechnicianChangeStatus", () => {
     ["IN_PROGRESS", "RESOLVED", true],
     ["OPEN", "RESOLVED", false],
     ["IN_PROGRESS", "IN_PROGRESS", false],
-    ["RESOLVED", "IN_PROGRESS", false],
+    ["RESOLVED", "IN_PROGRESS", true],
+    ["RESOLVED", "UNDER_REVIEW", false],
+    ["COMPLETED", "RESOLVED", false],
     ["RESOLVED", "COMPLETED", false],
     ["OPEN", "COMPLETED", false]
   ] as const)("%s → %s is %s", (from, to, allowed) => {

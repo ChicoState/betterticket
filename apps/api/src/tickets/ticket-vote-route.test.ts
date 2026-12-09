@@ -31,6 +31,7 @@ function setup(role: "USER" | "TECHNICIAN" = "USER") {
     deleteSession: vi.fn(),
     createUser: vi.fn(),
     setUserRole: vi.fn(),
+    listTechnicians: vi.fn(),
     findUserBySession: vi.fn(async (token) =>
       token === "valid" ? { id: userId, name: "User", username: "user", role } : null
     )

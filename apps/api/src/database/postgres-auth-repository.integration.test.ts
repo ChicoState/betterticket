@@ -152,4 +152,24 @@ describe("PostgresAuthRepository", () => {
 
     expect(await repository.setUserRole("nobody", "TECHNICIAN")).toBeNull();
   });
+
+  it("lists only technicians, by name and then id, without account details", async () => {
+    const repository = new PostgresAuthRepository(database);
+    const [zed, firstAna, secondAna] = await database
+      .insert(users)
+      .values([
+        { name: "Zed Tech", username: "zed", passwordHash: "not-used", role: "TECHNICIAN" },
+        { name: "Ana Tech", username: "ana1", passwordHash: "not-used", role: "TECHNICIAN" },
+        { name: "Ana Tech", username: "ana2", passwordHash: "not-used", role: "TECHNICIAN" },
+        { name: "Bea User", username: "bea", passwordHash: "not-used", role: "USER" }
+      ])
+      .returning();
+    const anas = [firstAna!, secondAna!].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+    expect(await repository.listTechnicians()).toEqual([
+      { id: anas[0]!.id, name: "Ana Tech" },
+      { id: anas[1]!.id, name: "Ana Tech" },
+      { id: zed!.id, name: "Zed Tech" }
+    ]);
+  });
 });

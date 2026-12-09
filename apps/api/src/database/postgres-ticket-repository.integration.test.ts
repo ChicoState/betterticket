@@ -71,7 +71,6 @@ describe("PostgresTicketRepository", () => {
     expect(created.replyStatus).toBe("OPEN");
   });
 
-<<<<<<< HEAD
   it("finds public answers and distinguishes duplicate questions from related tickets", async () => {
     const repository = new PostgresTicketRepository(database);
     await database.insert(users).values({
@@ -289,7 +288,8 @@ describe("PostgresTicketRepository", () => {
     expect(await repository.searchPublicSolutions("", 5)).toMatchObject([
       { ticketId: ticket.id, answer: firstSolution.body }
     ]);
-=======
+  });
+
   it("projects current public profile fields into attributed tickets and replies", async () => {
     const [owner] = await database
       .insert(users)
@@ -338,7 +338,6 @@ describe("PostgresTicketRepository", () => {
       owner
     );
     expect((await repository.findById(anonymous.id))?.createdByProfile).toBeNull();
->>>>>>> origin/main
   });
 
   it("creates attachment metadata with its ticket and retrieves it only by matching IDs", async () => {

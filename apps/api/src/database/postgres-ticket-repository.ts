@@ -234,22 +234,11 @@ export class PostgresTicketRepository implements TicketRepository {
             sql`CASE ${tickets.priority} WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END`,
             ...newestFirst
           ]
-<<<<<<< HEAD
-        : sort === "votes"
-          ? [desc(ticketVoteScore), ...newestFirst]
-          : newestFirst;
-=======
         : sort === "popular"
           ? [desc(recentScore), ...newestFirst]
           : sort === "votes"
-            ? [
-                desc(
-                  sql`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id})`
-                ),
-                ...newestFirst
-              ]
+            ? [desc(ticketVoteScore), ...newestFirst]
             : newestFirst;
->>>>>>> origin/main
     // Best matches first: tickets containing more of the terms, and exact rather than misspelled
     // ones. A similar-ticket search has no other order; a plain search then applies the sort.
     const relevance = desc(

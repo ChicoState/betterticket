@@ -180,10 +180,8 @@ export function App() {
         </main>
       ) : page.type === "settings" ? (
         <SettingsPage session={session} />
-<<<<<<< HEAD
       ) : page.type === "questions" ? (
         <CommonQuestions />
-=======
       ) : page.type === "profile" ? (
         <ProfilePage
           session={session}
@@ -198,7 +196,6 @@ export function App() {
             )
           }
         />
->>>>>>> origin/main
       ) : page.type === "history" ? (
         <main className="tickets-page">
           <section className="tickets-intro" aria-labelledby="page-title">

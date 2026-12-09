@@ -4,6 +4,7 @@ import { buildApp } from "../app.js";
 import {
   canTechnicianChangeStatus,
   ticketStatuses,
+  type PublicSolution,
   type ReplyKind,
   type TicketStatus
 } from "./ticket-contract.js";
@@ -130,6 +131,10 @@ class FakeTicketRepository implements TicketRepository {
     };
   }
 
+  async searchPublicSolutions(): Promise<PublicSolution[]> {
+    return [];
+  }
+
   async listRecent(
     limit: number,
     _viewer?: { id: string; role: "USER" | "TECHNICIAN" } | null,
@@ -235,6 +240,62 @@ const unusedSettingsRepository: SettingsRepository = {
     throw new Error("not used");
   }
 };
+
+describe("POST /api/tickets/solutions/search", () => {
+  it("serves public results and validates the search body", async () => {
+    const repository = new FakeTicketRepository();
+    const solution = {
+      ticketId,
+      title: "Wi-Fi drops",
+      answer: "Reconnect to the network.",
+      sameQuestion: false
+    };
+    const unanswered = {
+      ticketId: "d2d3e33c-cd14-4d82-92a5-99e2bc51c495",
+      title: "Wi-Fi connection fails",
+      answer: null,
+      sameQuestion: false
+    };
+    const search = vi
+      .spyOn(repository, "searchPublicSolutions")
+      .mockResolvedValue([solution, unanswered]);
+    const app = buildApp({
+      authRepository,
+      ticketRepository: repository,
+      notificationRepository,
+      settingsRepository: unusedSettingsRepository,
+      logger: false
+    });
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "  Wi-Fi  " }
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ solutions: [solution, unanswered] });
+      expect(search).toHaveBeenCalledWith("Wi-Fi", 20);
+
+      const invalid = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "a".repeat(161) }
+      });
+      expect(invalid.statusCode).toBe(400);
+      expect(search).toHaveBeenCalledTimes(1);
+
+      const browse = await app.inject({
+        method: "POST",
+        url: "/api/tickets/solutions/search",
+        payload: { query: "   " }
+      });
+      expect(browse.statusCode).toBe(200);
+      expect(search).toHaveBeenLastCalledWith("", 5);
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 describe("POST /api/tickets", () => {
   const apps: Array<ReturnType<typeof buildApp>> = [];
@@ -481,6 +542,7 @@ describe("POST /api/tickets", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -712,6 +774,7 @@ describe("GET /api/tickets", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1040,6 +1103,7 @@ describe("GET /api/tickets/:id", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1072,6 +1136,7 @@ describe("GET /api/tickets/:id", () => {
       findById: vi.fn().mockRejectedValue(new Error("password=database-secret")),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1120,6 +1185,7 @@ describe("PATCH /api/tickets/:ticketId/assignment", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1279,6 +1345,7 @@ describe("PATCH /api/tickets/:ticketId/status", () => {
       findById: vi.fn(),
       createReply: vi.fn(),
       listRecentReplies: vi.fn(),
+      searchPublicSolutions: vi.fn(),
       listTicketVotes: vi.fn(),
       getTicketVote: vi.fn(),
       setTicketVote: vi.fn(),
@@ -1530,6 +1597,7 @@ describe("ticket replies", () => {
         findById: vi.fn(),
         createReply: vi.fn(),
         listRecentReplies: vi.fn(),
+        searchPublicSolutions: vi.fn(),
         listTicketVotes: vi.fn(),
         getTicketVote: vi.fn(),
         setTicketVote: vi.fn(),
@@ -1657,6 +1725,7 @@ describe("ticket replies", () => {
         findById: vi.fn().mockResolvedValue(storedTicket),
         createReply: vi.fn().mockRejectedValue(new Error("password=database-secret")),
         listRecentReplies: vi.fn(),
+        searchPublicSolutions: vi.fn(),
         listTicketVotes: vi.fn(),
         getTicketVote: vi.fn(),
         setTicketVote: vi.fn(),

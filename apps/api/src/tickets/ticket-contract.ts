@@ -370,6 +370,40 @@ export const endorsementUpdateResponseSchema = {
   }
 } as const;
 
+export interface PublicSolution {
+  ticketId: string;
+  title: string;
+  answer: string | null;
+  sameQuestion: boolean;
+}
+
+export const solutionSearchBodySchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["query"],
+  properties: { query: { type: "string", maxLength: 160, pattern: "^[^\\u0000]*$" } }
+} as const;
+
+export const solutionSearchResponseSchema = {
+  type: "object",
+  required: ["solutions"],
+  properties: {
+    solutions: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["ticketId", "title", "answer", "sameQuestion"],
+        properties: {
+          ticketId: { type: "string", format: "uuid" },
+          title: { type: "string" },
+          answer: { type: ["string", "null"] },
+          sameQuestion: { type: "boolean" }
+        }
+      }
+    }
+  }
+} as const;
+
 export const apiErrorResponseSchema = {
   type: "object",
   additionalProperties: false,

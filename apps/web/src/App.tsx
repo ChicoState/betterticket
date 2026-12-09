@@ -5,17 +5,20 @@ import { AuthGateway } from "./auth/AuthGateway.js";
 import { getCurrentUser, logout } from "./auth/auth-api.js";
 import { NotificationPane } from "./notifications/NotificationPane.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
+import { CommonQuestions } from "./tickets/CommonQuestions.js";
 import { TicketDetail } from "./tickets/TicketDetail.js";
 import { TicketForm } from "./tickets/TicketForm.js";
 import { TicketList } from "./tickets/TicketList.js";
 
 const newTicketPath = "/new";
+const commonQuestionsPath = "/common-questions";
 const ticketListPath = "/tickets";
 const settingsPath = "/settings";
 
 const pageTitles = {
   login: "Welcome",
   list: "Tickets",
+  questions: "Common questions",
   new: "Create a ticket",
   ticket: "Ticket details",
   settings: "Settings"
@@ -24,6 +27,7 @@ const pageTitles = {
 type Page =
   | { type: "login" }
   | { type: "list" }
+  | { type: "questions" }
   | { type: "new" }
   | { type: "settings" }
   | { type: "ticket"; ticketId: string };
@@ -38,6 +42,10 @@ function readPage(pathname: string): Page {
 
   if (path === ticketListPath) {
     return { type: "list" };
+  }
+
+  if (path === commonQuestionsPath) {
+    return { type: "questions" };
   }
 
   if (path === settingsPath) {
@@ -118,6 +126,12 @@ export function App() {
               <a href={ticketListPath} aria-current={page.type === "list" ? "page" : undefined}>
                 Tickets
               </a>
+              <a
+                href={commonQuestionsPath}
+                aria-current={page.type === "questions" ? "page" : undefined}
+              >
+                Common questions
+              </a>
               <a href={newTicketPath} aria-current={isNewTicketPage ? "page" : undefined}>
                 New ticket
               </a>
@@ -141,6 +155,8 @@ export function App() {
         </main>
       ) : page.type === "settings" ? (
         <SettingsPage session={session} />
+      ) : page.type === "questions" ? (
+        <CommonQuestions />
       ) : isNewTicketPage ? (
         <main className="form-page">
           <section className="intro" aria-labelledby="page-title">

@@ -1,0 +1,7 @@
+# Common questions
+
+Visitors can browse and search public tickets at `/common-questions`. Every result links to the original ticket. Results include one solution when IT has endorsed it or when the ticket is resolved or completed and has a solution. Tickets without a solution are labeled. The default list shows up to five public questions, ranked by net votes (upvotes minus downvotes). Only positive scores qualify. Among questions with the same score, answered questions appear first. Keyword search can still find public questions at any score. Search looks for words in ticket titles and descriptions, with title matches weighted more heavily.
+
+The new-ticket form uses the draft title to look for up to three related questions. On submission it checks again for an existing public question with the same title words, ignoring case, punctuation, and a few ordinary connecting words. A match provides a link to the existing ticket and shows its solution when available. Creation pauses until the visitor explicitly chooses to create a ticket anyway. Broader keyword matches remain suggestions. If the lookup fails, ticket creation remains available. Restricted tickets and comments never appear in either view.
+
+The app reads the current ticket and endorsement tables through a bounded search endpoint. Search text is sent in the request body so draft titles stay out of request URLs. The feature requires no database migration.

@@ -46,6 +46,7 @@ function setup(role: "USER" | "TECHNICIAN" = "USER") {
     updateStatus: vi.fn(),
     endorseReply: vi.fn(),
     withdrawEndorsement: vi.fn(),
+    searchPublicSolutions: vi.fn(),
     listTicketVotes: vi.fn(),
     getTicketVote: vi.fn(),
     setTicketVote: vi.fn(),

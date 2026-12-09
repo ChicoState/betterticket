@@ -12,6 +12,7 @@ import {
 } from "./schema.js";
 import {
   canTechnicianChangeStatus,
+  type PublicSolution,
   type ReplyKind,
   type TicketStatus
 } from "../tickets/ticket-contract.js";
@@ -40,6 +41,12 @@ import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
 
 type Executor = Pick<NodePgDatabase, "select" | "insert" | "update" | "delete">;
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
+
+const ticketVoteScore = sql`(
+  select coalesce(sum(${ticketVotes.value}), 0)
+  from ${ticketVotes}
+  where ${ticketVotes.ticketId} = ${tickets.id}
+)`;
 
 export class PostgresTicketRepository implements TicketRepository {
   constructor(private readonly database: NodePgDatabase) {}
@@ -72,6 +79,78 @@ export class PostgresTicketRepository implements TicketRepository {
     };
   }
 
+  async searchPublicSolutions(query: string, limit: number): Promise<PublicSolution[]> {
+    const connectingWords = sql`ARRAY['a', 'an', 'the', 'is', 'are', 'was', 'were', 'my', 'our']`;
+    const titleWords = sql`strip(ts_delete(to_tsvector('simple', ${tickets.title}), ${connectingWords}))`;
+    const queryWords = sql`strip(ts_delete(to_tsvector('simple', ${query}), ${connectingWords}))`;
+    const sameQuestion = query
+      ? sql<boolean>`lower(${tickets.title}) = lower(${query}) OR
+          (length(${queryWords}) > 0 AND ${titleWords} = ${queryWords})`
+      : sql<boolean>`false`;
+    const document = sql`
+      setweight(to_tsvector('english', ${tickets.title}), 'A') ||
+      to_tsvector('english', ${tickets.description})
+    `;
+    // Use the normalized terms as alternatives so extra words in a draft still allow a match.
+    const terms = sql`replace(plainto_tsquery('english', ${query})::text, ' & ', ' | ')::tsquery`;
+    const endorsementCount = sql`count(${replyEndorsements.id})`;
+    const confirmedAnswer = sql<string | null>`
+      CASE WHEN ${tickets.status} IN ('RESOLVED', 'COMPLETED') OR ${endorsementCount} > 0
+      THEN ${ticketReplies.body} END
+    `;
+    const questions = this.database
+      .selectDistinctOn([tickets.id], {
+        ticketId: tickets.id,
+        title: tickets.title,
+        answer: confirmedAnswer.as("answer"),
+        sameQuestion: sameQuestion.as("same_question"),
+        relevance: (query ? sql`ts_rank(${document}, ${terms})` : sql`0`).as("relevance"),
+        endorsementCount: endorsementCount.as("endorsement_count"),
+        voteScore: (query ? sql`0` : ticketVoteScore).as("vote_score"),
+        updatedAt: tickets.updatedAt
+      })
+      .from(tickets)
+      .leftJoin(
+        ticketReplies,
+        and(eq(ticketReplies.ticketId, tickets.id), eq(ticketReplies.kind, "SOLUTION"))
+      )
+      .leftJoin(replyEndorsements, eq(replyEndorsements.replyId, ticketReplies.id))
+      .where(
+        and(
+          eq(tickets.visibility, "PUBLIC"),
+          query ? or(sameQuestion, sql`${document} @@ ${terms}`) : undefined
+        )
+      )
+      .groupBy(tickets.id, ticketReplies.id)
+      .orderBy(
+        tickets.id,
+        desc(endorsementCount),
+        asc(ticketReplies.createdAt),
+        asc(ticketReplies.id)
+      )
+      .as("questions");
+
+    return this.database
+      .select({
+        ticketId: questions.ticketId,
+        title: questions.title,
+        answer: questions.answer,
+        sameQuestion: questions.sameQuestion
+      })
+      .from(questions)
+      .where(query ? undefined : sql`${questions.voteScore} > 0`)
+      .orderBy(
+        desc(questions.sameQuestion),
+        desc(questions.relevance),
+        desc(questions.voteScore),
+        desc(sql`${questions.answer} is not null`),
+        desc(questions.endorsementCount),
+        desc(questions.updatedAt),
+        asc(questions.ticketId)
+      )
+      .limit(limit);
+  }
+
   async listRecent(
     limit: number,
     viewer: TicketViewer | null = null,
@@ -99,12 +178,7 @@ export class PostgresTicketRepository implements TicketRepository {
             ...newestFirst
           ]
         : sort === "votes"
-          ? [
-              desc(
-                sql`(select coalesce(sum(${ticketVotes.value}), 0) from ${ticketVotes} where ${ticketVotes.ticketId} = ${tickets.id})`
-              ),
-              ...newestFirst
-            ]
+          ? [desc(ticketVoteScore), ...newestFirst]
           : newestFirst;
     const results = await this.database
       .select({ ...getTableColumns(tickets), creatorName: users.name })

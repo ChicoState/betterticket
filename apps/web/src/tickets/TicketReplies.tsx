@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { AuthenticatedUser } from "../auth/auth-api.js";
+import { signInHref } from "../auth/return-path.js";
 import { TicketReplyVote } from "./ticket_voted_solution.js";
 import {
   createReply,
   listReplies,
   TicketClosedError,
+  ticketPath,
   type Reply,
   type ReplyKind,
   type Ticket,
   type TicketReplyStatus,
-  type TicketStatus,
-  type TicketVisibility
+  type TicketStatus
 } from "./ticket-api.js";
 import { formatCreatedAt } from "./ticket-format.js";
 import { SolutionEndorsement } from "./SolutionEndorsement.js";
@@ -25,7 +26,6 @@ interface TicketRepliesProps {
   ticketId: string;
   replyStatus?: TicketReplyStatus;
   onTicketClosed?: () => void;
-  visibility?: TicketVisibility;
   ticketStatus?: TicketStatus;
   isTechnician?: boolean;
   currentUser?: AuthenticatedUser | null;
@@ -48,7 +48,6 @@ export function TicketReplies({
   ticketId,
   replyStatus = "OPEN",
   onTicketClosed = () => {},
-  visibility = "PUBLIC",
   ticketStatus = "OPEN",
   isTechnician = false,
   currentUser = null,
@@ -160,7 +159,7 @@ export function TicketReplies({
                       {reply.endorsements.length > 0 ? (
                         <span className="endorsed-badge">Endorsed by IT</span>
                       ) : null}{" "}
-                      Suggested{" "}
+                      <span>Suggested by {reply.createdByName ?? "Anonymous"}</span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>
@@ -195,7 +194,7 @@ export function TicketReplies({
                 {comments.map((reply) => (
                   <li className="reply" key={reply.id}>
                     <p className="ticket-meta">
-                      Replied{" "}
+                      <span>Comment by {reply.createdByName ?? "Anonymous"}</span>{" "}
                       <time dateTime={reply.createdAt}>{formatCreatedAt(reply.createdAt)}</time>
                     </p>
                     <p className="ticket-text">{reply.body}</p>
@@ -215,6 +214,10 @@ export function TicketReplies({
 
           {replyStatus === "CLOSED" ? (
             <p className="list-message">This ticket is closed to new replies.</p>
+          ) : !currentUser ? (
+            <p className="list-message">
+              <a href={signInHref(ticketPath(ticketId))}>Sign in</a> to reply to this ticket.
+            </p>
           ) : (
             <form className="reply-form" onSubmit={handleSubmit}>
               <fieldset disabled={submission.type === "submitting"}>
@@ -241,9 +244,7 @@ export function TicketReplies({
                 <div className="field">
                   <label htmlFor="reply-body">Your reply</label>
                   <p className="field-hint" id="reply-body-hint">
-                    {visibility === "PUBLIC"
-                      ? "Replies are anonymous and publicly visible. You can reply without an account."
-                      : "Replies are anonymous to other visitors and visible to everyone allowed to view this ticket."}
+                    {currentUser.name} will be shown with this reply.
                   </p>
                   <textarea
                     id="reply-body"

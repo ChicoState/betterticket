@@ -6,6 +6,7 @@ import {
   index,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -26,6 +27,7 @@ export const userRole = pgEnum("user_role", ["USER", "TECHNICIAN"]);
 export const ticketPriority = pgEnum("ticket_priority", ["LOW", "MEDIUM", "HIGH"]);
 export const ticketVisibility = pgEnum("ticket_visibility", ["PUBLIC", "AUTHENTICATED", "PRIVATE"]);
 export const replyKind = pgEnum("reply_kind", ["SOLUTION", "COMMENT"]);
+export const aiAnalysisStatus = pgEnum("ai_analysis_status", ["AVAILABLE", "UNAVAILABLE"]);
 
 export const users = pgTable("users", {
   id: uuid().defaultRandom().primaryKey(),
@@ -62,6 +64,28 @@ export const tickets = pgTable("tickets", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
 
+export const ticketAttachments = pgTable(
+  "ticket_attachments",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    objectKey: text("object_key").notNull().unique(),
+    fileName: varchar("file_name", { length: 255 }).notNull(),
+    contentType: varchar("content_type", { length: 127 }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index("ticket_attachments_ticket_id_created_at_idx").on(
+      table.ticketId,
+      table.createdAt,
+      table.id
+    )
+  ]
+);
+
 export const ticketReplies = pgTable(
   "ticket_replies",
   {
@@ -69,6 +93,7 @@ export const ticketReplies = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
+    creatorUserId: uuid("creator_user_id").references(() => users.id, { onDelete: "set null" }),
     kind: replyKind().default("COMMENT").notNull(),
     body: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
@@ -117,6 +142,20 @@ export const notifications = pgTable(
   (table) => [index("notifications_user_id_created_at_idx").on(table.userId, table.createdAt)]
 );
 
+export const ticketUpdateReads = pgTable(
+  "ticket_update_reads",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    seenThrough: timestamp("seen_through", { withTimezone: true }).notNull()
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.ticketId] })]
+);
+
 export const notificationSettings = pgTable("notification_settings", {
   userId: uuid("user_id")
     .primaryKey()
@@ -160,4 +199,34 @@ export const ticketVotes = pgTable(
     uniqueIndex("ticket_votes_ticket_user_idx").on(table.ticketId, table.userId),
     check("ticket_votes_value_check", sql`${table.value} in (-1, 1)`)
   ]
+);
+
+export const ticketAiAnalyses = pgTable("ticket_ai_analyses", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => tickets.id, { onDelete: "cascade" }),
+  status: aiAnalysisStatus().notNull(),
+  summary: text(),
+  category: varchar({ length: 120 }),
+  possibleCauses: text("possible_causes").array(),
+  troubleshootingSteps: text("troubleshooting_steps").array(),
+  possibleSolutions: text("possible_solutions").array(),
+  technicianAssistanceReason: text("technician_assistance_reason"),
+  generatedAt: timestamp("generated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+export const ticketAiFeedback = pgTable(
+  "ticket_ai_feedback",
+  {
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    helped: boolean().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [unique("ticket_ai_feedback_ticket_user_unique").on(table.ticketId, table.userId)]
 );

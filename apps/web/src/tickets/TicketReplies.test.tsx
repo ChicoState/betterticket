@@ -14,6 +14,7 @@ const firstReply: Reply = {
   downvotes: 0,
   userVote: null,
   body: "Have you tried a different charger?",
+  createdByName: null,
   createdAt: "2026-09-29T09:30:00.000Z",
   endorsements: []
 };
@@ -25,6 +26,7 @@ const secondReply: Reply = {
   downvotes: 0,
   userVote: null,
   body: "Yes, same result with a second charger.",
+  createdByName: "Uma User",
   createdAt: "2026-09-29T10:00:00.000Z",
   endorsements: []
 };
@@ -34,6 +36,7 @@ function solution(id: string, body: string, endorsementCount: number): Reply {
     id,
     kind: "SOLUTION",
     body,
+    createdByName: "Terry Technician",
     createdAt: "2026-09-29T11:00:00.000Z",
     upvotes: 0,
     downvotes: 0,
@@ -68,6 +71,13 @@ function writeReply(body: string, kind = "Add a comment") {
   fireEvent.click(screen.getByRole("button", { name: "Post reply" }));
 }
 
+const signedInUser = {
+  id: "bb97588e-0e8b-49e1-980b-4b9207121898",
+  name: "Uma User",
+  username: "uma",
+  role: "USER"
+} as const;
+
 describe("TicketReplies", () => {
   afterEach(() => {
     cleanup();
@@ -79,7 +89,7 @@ describe("TicketReplies", () => {
       .fn()
       .mockResolvedValue(jsonResponse({ replies: [firstReply, secondReply] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading replies…");
 
@@ -93,11 +103,13 @@ describe("TicketReplies", () => {
       "datetime",
       firstReply.createdAt
     );
+    expect(within(replies[0]!).getByText(/Comment by Anonymous/)).toBeInTheDocument();
+    expect(within(replies[1]!).getByText(/Comment by Uma User/)).toBeInTheDocument();
   });
 
   it("shows empty states with the reply form when there are no replies", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ replies: [] })));
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
 
     expect(await screen.findByText("No suggested solutions yet.")).toBeInTheDocument();
     expect(screen.getByText("No comments yet.")).toBeInTheDocument();
@@ -119,7 +131,7 @@ describe("TicketReplies", () => {
           jsonResponse({ replies: [unendorsed, firstReply, oneEndorsement, twoEndorsements] })
         )
     );
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} />);
 
     const solutions = within(
       await screen.findByRole("region", { name: "Suggested solutions" })
@@ -131,6 +143,7 @@ describe("TicketReplies", () => {
       )
     ).toEqual(["Reinstall driver", "Update firmware", "Restart the spooler"]);
     expect(within(topLevel[0]!).getByText("Endorsed by IT")).toBeInTheDocument();
+    expect(within(topLevel[0]!).getByText(/Suggested by Terry Technician/)).toBeInTheDocument();
     expect(within(topLevel[0]!).getByText(/Endorsed by Technician 2/)).toBeInTheDocument();
     expect(within(topLevel[0]!).getByText("Notes for Reinstall driver")).toBeInTheDocument();
     expect(within(topLevel[2]!).queryByText("Endorsed by IT")).not.toBeInTheDocument();
@@ -150,6 +163,24 @@ describe("TicketReplies", () => {
       "3",
       "1"
     ]);
+  });
+
+  it("asks signed-out visitors to sign in before replying", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ replies: [firstReply] })));
+    render(<TicketReplies ticketId={ticketId} />);
+
+    expect(await screen.findByText(firstReply.body)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your reply")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByText(/to reply to this ticket/)).getByRole("link", { name: "Sign in" })
+    ).toHaveAttribute("href", `/?next=%2Ftickets%2F${ticketId}`);
+  });
+
+  it("names the signed-in author in the reply form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ replies: [] })));
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
+
+    expect(await screen.findByText("Uma User will be shown with this reply.")).toBeInTheDocument();
   });
 
   it("shows existing replies but no form when the ticket is closed", async () => {
@@ -192,7 +223,7 @@ describe("TicketReplies", () => {
       .mockResolvedValueOnce(failure())
       .mockResolvedValueOnce(jsonResponse({ replies: [firstReply] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't load the replies. Please try again."
@@ -206,7 +237,7 @@ describe("TicketReplies", () => {
 
   it("rejects a malformed reply list", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ replies: [{ id: 1 }] })));
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load the replies.");
   });
@@ -217,7 +248,7 @@ describe("TicketReplies", () => {
       .mockResolvedValueOnce(jsonResponse({ replies: [firstReply] }))
       .mockResolvedValueOnce(jsonResponse(secondReply, 201));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
     await screen.findByText(firstReply.body);
 
     writeReply(`  ${secondReply.body}  `);
@@ -240,7 +271,7 @@ describe("TicketReplies", () => {
       .mockResolvedValueOnce(jsonResponse({ replies: [] }))
       .mockResolvedValueOnce(jsonResponse(posted, 201));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
     await screen.findByText("No suggested solutions yet.");
 
     writeReply("Reinstall driver", "Suggest a solution");
@@ -271,7 +302,7 @@ describe("TicketReplies", () => {
           })
       );
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
     await screen.findByText("No comments yet.");
 
     writeReply(secondReply.body);
@@ -288,7 +319,7 @@ describe("TicketReplies", () => {
       .mockResolvedValueOnce(jsonResponse({ replies: [] }))
       .mockResolvedValueOnce(failure());
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} currentUser={signedInUser} />);
     await screen.findByText("No comments yet.");
 
     writeReply(secondReply.body);
@@ -304,7 +335,7 @@ describe("TicketReplies", () => {
     render(
       <TicketReplies
         ticketId={ticketId}
-        visibility="PUBLIC"
+
         currentUser={{ id: "user", name: "User", username: "user", role: "USER" }}
       />
     );
@@ -317,11 +348,11 @@ describe("TicketReplies", () => {
       .fn()
       .mockResolvedValue(jsonResponse({ replies: [{ ...firstReply, upvotes: 3, downvotes: 1 }] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketReplies ticketId={ticketId} visibility="PUBLIC" />);
+    render(<TicketReplies ticketId={ticketId} />);
     expect(await screen.findByRole("button", { name: /Upvote/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Downvote/ })).toBeDisabled();
     expect(screen.getByText("Score 2")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/");
+    expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/");
     fireEvent.click(screen.getByRole("button", { name: /Upvote/ }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

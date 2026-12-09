@@ -24,11 +24,11 @@ export const exampleUsers = [
 
 type ExampleUsername = (typeof exampleUsers)[number]["username"];
 
-// A string is a discussion comment; an object is a suggested solution.
 type ExampleReply =
-  | string
+  | { comment: string; author?: ExampleUsername }
   | {
       solution: string;
+      author?: ExampleUsername;
       endorsedBy?: Array<{ technician: ExampleUsername; notes?: string }>;
     };
 
@@ -62,7 +62,10 @@ const exampleTickets: ExampleTicket[] = [
     creator: "bob",
     technician: "terry",
     statusHistory: ["OPEN", "UNDER_REVIEW"],
-    replies: ["Does the projector work with the podium PC?", "Yes, only my laptop fails."],
+    replies: [
+      { comment: "Does the projector work with the podium PC?", author: "terry" },
+      { comment: "Yes, only my laptop fails.", author: "bob" }
+    ],
     daysAgo: 3
   },
   {
@@ -73,9 +76,10 @@ const exampleTickets: ExampleTicket[] = [
     technician: "tina",
     statusHistory: ["OPEN", "UNDER_REVIEW", "IN_PROGRESS"],
     replies: [
-      "We are reviewing the group permissions on that share.",
+      { comment: "We are reviewing the group permissions on that share.", author: "tina" },
       {
         solution: "Sign out and back in so your new group membership applies, then map the drive.",
+        author: "tina",
         endorsedBy: [
           { technician: "tina", notes: "Group changes only apply at sign-in on these desktops." },
           { technician: "terry" }
@@ -94,9 +98,10 @@ const exampleTickets: ExampleTicket[] = [
     technician: "terry",
     statusHistory: ["OPEN", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED"],
     replies: [
-      "Replaced the feed rollers; please confirm it prints now.",
+      { comment: "Replaced the feed rollers; please confirm it prints now.", author: "terry" },
       {
         solution: "Fan the paper before loading it; the humid lab makes sheets stick.",
+        author: "bob",
         endorsedBy: [{ technician: "terry", notes: "Worth doing even with the new rollers." }]
       }
     ],
@@ -196,13 +201,14 @@ export async function loadExampleData(
           .insert(ticketReplies)
           .values({
             ticketId: ticket.id,
-            kind: typeof reply === "string" ? "COMMENT" : "SOLUTION",
-            body: typeof reply === "string" ? reply : reply.solution,
+            creatorUserId: userId(reply.author),
+            kind: "comment" in reply ? "COMMENT" : "SOLUTION",
+            body: "comment" in reply ? reply.comment : reply.solution,
             createdAt: replyCreatedAt
           })
           .returning();
 
-        const endorsedBy = typeof reply === "string" ? [] : (reply.endorsedBy ?? []);
+        const endorsedBy = "solution" in reply ? (reply.endorsedBy ?? []) : [];
         if (inserted && endorsedBy.length > 0) {
           await transaction.insert(replyEndorsements).values(
             endorsedBy.map((endorsement, endorsementIndex) => {

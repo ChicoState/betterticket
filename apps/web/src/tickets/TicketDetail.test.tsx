@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TicketDetail } from "./TicketDetail.js";
@@ -29,17 +29,18 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 function ticketFetch(ticketBody: unknown) {
-  return vi.fn((url: string) =>
-    Promise.resolve(
-      jsonResponse(
-        url.endsWith("/vote")
-          ? { upvotes: 0, downvotes: 0, userVote: null }
-          : url.endsWith("/replies")
-            ? { replies: [] }
-            : ticketBody
-      )
-    )
-  );
+  return vi.fn((url: string) => {
+    if (url.endsWith("/vote")) {
+      return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+    }
+    if (url.endsWith("/replies")) {
+      return Promise.resolve(jsonResponse({ replies: [] }));
+    }
+    if (url.endsWith("/attachments")) {
+      return Promise.resolve(jsonResponse({ attachments: [] }));
+    }
+    return Promise.resolve(jsonResponse(ticketBody));
+  });
 }
 
 const technician: AuthenticatedUser = {
@@ -79,12 +80,55 @@ describe("TicketDetail", () => {
   it("shows the ticket's replies and reply form below the ticket", async () => {
     const fetchMock = ticketFetch(ticket);
     vi.stubGlobal("fetch", fetchMock);
-    render(<TicketDetail ticketId={ticketId} />);
+    render(
+      <TicketDetail
+        ticketId={ticketId}
+        currentUser={{ id: "user", name: "Uma User", username: "uma", role: "USER" }}
+      />
+    );
 
     expect(await screen.findByText("No comments yet.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Replies" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Post reply" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${ticketId}/replies`);
+  });
+
+  it("shows image previews and download links for ticket attachments", async () => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url.endsWith("/attachments")) {
+        return Promise.resolve(
+          jsonResponse({
+            attachments: [
+              {
+                id: "18b3475e-d17a-4bb0-8c7b-f287a4d79130",
+                fileName: "screen.png",
+                contentType: "image/png",
+                sizeBytes: 2048,
+                createdAt: "2026-11-11T18:00:00.000Z"
+              }
+            ]
+          })
+        );
+      }
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      return Promise.resolve(jsonResponse(ticket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketDetail ticketId={ticketId} />);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Attachments" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Preview of screen.png" })).toHaveAttribute(
+      "src",
+      `/api/tickets/${ticketId}/attachments/18b3475e-d17a-4bb0-8c7b-f287a4d79130?preview=true`
+    );
+    expect(screen.getByRole("link", { name: "Download screen.png" })).toHaveAttribute(
+      "href",
+      `/api/tickets/${ticketId}/attachments/18b3475e-d17a-4bb0-8c7b-f287a4d79130`
+    );
   });
 
   it("keeps priority visible when the owner closes replies", async () => {
@@ -117,6 +161,80 @@ describe("TicketDetail", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ replyStatus: "CLOSED" })
     });
+  });
+
+  it("lets the owner confirm a resolved ticket as completed", async () => {
+    const resolvedTicket = {
+      ...ticket,
+      status: "RESOLVED",
+      replyStatus: "OPEN",
+      canManageReplyStatus: true
+    };
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      if (init?.method === "POST") {
+        return Promise.resolve(jsonResponse({ ...resolvedTicket, status: "COMPLETED" }));
+      }
+      return Promise.resolve(jsonResponse(resolvedTicket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketDetail ticketId={ticketId} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm completed" }));
+
+    expect(await screen.findByText("Completed", { selector: ".status-badge" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm completed" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close ticket" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${ticketId}/complete`, {
+      method: "POST"
+    });
+  });
+
+  it("shows an accessible error when completion is rejected", async () => {
+    const resolvedTicket = { ...ticket, status: "RESOLVED", canManageReplyStatus: true };
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      if (init?.method === "POST") {
+        return Promise.resolve(
+          jsonResponse({ error: { code: "INVALID_STATUS_TRANSITION", message: "No" } }, 400)
+        );
+      }
+      return Promise.resolve(jsonResponse(resolvedTicket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TicketDetail ticketId={ticketId} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm completed" }));
+
+    expect(
+      await screen.findByText(/We couldn't confirm this ticket as completed\./)
+    ).toHaveAttribute("role", "alert");
+  });
+
+  it.each(["OPEN", "IN_PROGRESS", "COMPLETED"])(
+    "hides the completion control while the ticket is %s",
+    async (status) => {
+      vi.stubGlobal(
+        "fetch",
+        ticketFetch({ ...ticket, status, replyStatus: "OPEN", canManageReplyStatus: true })
+      );
+      render(<TicketDetail ticketId={ticketId} />);
+
+      expect(await screen.findByRole("button", { name: "Close ticket" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirm completed" })).not.toBeInTheDocument();
+    }
+  );
+
+  it("hides the completion control from viewers who do not own the ticket", async () => {
+    vi.stubGlobal("fetch", ticketFetch({ ...ticket, status: "RESOLVED" }));
+    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+
+    await screen.findByRole("heading", { name: ticket.title });
+    expect(screen.queryByRole("button", { name: "Confirm completed" })).not.toBeInTheDocument();
   });
 
   it("labels a private ticket with the concise visibility badge", async () => {
@@ -175,6 +293,136 @@ describe("TicketDetail", () => {
     expect(screen.queryByRole("button", { name: /Move to/ })).not.toBeInTheDocument();
   });
 
+  it("shows the current priority editor only to technicians", async () => {
+    vi.stubGlobal("fetch", ticketFetch(ticket));
+    render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+
+    const select = await screen.findByRole("combobox", { name: "Ticket priority" });
+    expect(select).toHaveValue("HIGH");
+    expect(screen.getByRole("button", { name: "Save priority" })).toBeDisabled();
+  });
+
+  it.each([
+    ["an anonymous visitor", null],
+    ["a regular user", { ...technician, role: "USER" as const, name: "Uma User", username: "uma" }]
+  ])("keeps priority read-only for %s", async (_viewer, currentUser) => {
+    vi.stubGlobal("fetch", ticketFetch(ticket));
+    render(<TicketDetail ticketId={ticketId} currentUser={currentUser} />);
+
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByText("High", { selector: ".priority-badge" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Ticket priority" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save priority" })).not.toBeInTheDocument();
+  });
+
+  it("updates the displayed priority after a technician saves", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/vote"))
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url.endsWith("/priority") && init?.method === "PATCH") {
+        return Promise.resolve(
+          jsonResponse({
+            ...ticket,
+            priority: "LOW",
+            updatedAt: "2026-11-18T20:00:00.000Z"
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse(ticket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
+
+    fireEvent.change(await screen.findByRole("combobox", { name: "Ticket priority" }), {
+      target: { value: "LOW" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save priority" }));
+
+    expect(await screen.findByText("Ticket priority updated to Low.")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    expect(screen.getByText("Low", { selector: ".priority-badge" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Ticket priority" })).toHaveValue("LOW");
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${ticketId}/priority`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ priority: "LOW" })
+    });
+  });
+
+  it("disables priority controls while saving and prevents duplicate requests", async () => {
+    let resolveUpdate: (response: Response) => void = () => undefined;
+    const update = new Promise<Response>((resolve) => {
+      resolveUpdate = resolve;
+    });
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/vote"))
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url.endsWith("/priority") && init?.method === "PATCH") return update;
+      return Promise.resolve(jsonResponse(ticket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    // Finish the initial load and mount effects before interacting with the editor.
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
+
+    const select = await screen.findByRole("combobox", { name: "Ticket priority" });
+    fireEvent.change(select, { target: { value: "LOW" } });
+    const save = screen.getByRole("button", { name: "Save priority" });
+    expect(select).toHaveValue("LOW");
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    fireEvent.click(save);
+
+    expect(screen.getByRole("button", { name: "Saving priority…" })).toBeDisabled();
+    expect(select).toBeDisabled();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/priority"))).toHaveLength(
+      1
+    );
+
+    resolveUpdate(jsonResponse({ ...ticket, priority: "LOW" }));
+    expect(await screen.findByText("Ticket priority updated to Low.")).toBeInTheDocument();
+  });
+
+  it("preserves the confirmed priority and reports a failed update", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith("/vote"))
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      if (url.endsWith("/replies")) return Promise.resolve(jsonResponse({ replies: [] }));
+      if (url.endsWith("/attachments")) return Promise.resolve(jsonResponse({ attachments: [] }));
+      if (url.endsWith("/priority") && init?.method === "PATCH") {
+        return Promise.resolve(
+          jsonResponse({ error: { code: "INTERNAL_ERROR", message: "Request failed" } }, 500)
+        );
+      }
+      return Promise.resolve(jsonResponse(ticket));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      render(<TicketDetail ticketId={ticketId} currentUser={technician} />);
+    });
+
+    fireEvent.change(await screen.findByRole("combobox", { name: "Ticket priority" }), {
+      target: { value: "LOW" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save priority" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't update the ticket priority. Please try again."
+    );
+    expect(screen.getByText("High", { selector: ".priority-badge" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Ticket priority" })).toHaveValue("HIGH");
+    expect(screen.getByRole("button", { name: "Save priority" })).toBeDisabled();
+  });
+
   it.each(["RESOLVED", "COMPLETED"])(
     "does not show a status control for a %s ticket",
     async (status) => {
@@ -222,6 +470,7 @@ describe("TicketDetail", () => {
       id: "0b9d7c58-0a55-4d0c-8a44-0d3f5f3f9a01",
       kind: "SOLUTION",
       body: "Reinstall the driver.",
+      createdByName: "Uma User",
       createdAt: "2026-10-28T18:30:00.000Z",
       endorsements: [],
       upvotes: 0,
@@ -365,19 +614,41 @@ describe("TicketDetail", () => {
   });
 
   it("shows an accessible error and retries on request", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            error: { code: "INTERNAL_ERROR", message: "The ticket request could not be completed" }
-          },
-          500
-        )
-      )
-      .mockResolvedValueOnce(jsonResponse(ticket))
-      .mockResolvedValueOnce(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }))
-      .mockResolvedValueOnce(jsonResponse({ replies: [] }));
+    let ticketCalls = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (url.endsWith("/ai-analysis")) {
+        return Promise.resolve(
+          jsonResponse({
+            status: "UNAVAILABLE",
+            analysis: null,
+            feedback: { helpfulCount: 0, notHelpfulCount: 0, userFeedback: null }
+          })
+        );
+      }
+      if (url.endsWith("/vote")) {
+        return Promise.resolve(jsonResponse({ upvotes: 0, downvotes: 0, userVote: null }));
+      }
+      if (url.endsWith("/replies")) {
+        return Promise.resolve(jsonResponse({ replies: [] }));
+      }
+      if (url.endsWith("/attachments")) {
+        return Promise.resolve(jsonResponse({ attachments: [] }));
+      }
+      ticketCalls += 1;
+      return Promise.resolve(
+        ticketCalls === 1
+          ? jsonResponse(
+              {
+                error: {
+                  code: "INTERNAL_ERROR",
+                  message: "The ticket request could not be completed"
+                }
+              },
+              500
+            )
+          : jsonResponse(ticket)
+      );
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<TicketDetail ticketId={ticketId} />);
 
@@ -391,6 +662,6 @@ describe("TicketDetail", () => {
       "Laptop will not start"
     );
     expect(await screen.findByText("No comments yet.")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 });

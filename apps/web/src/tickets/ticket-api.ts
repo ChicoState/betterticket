@@ -6,6 +6,7 @@ export interface CreateTicketInput {
   postAnonymously?: boolean;
   priority?: TicketPriority;
   visibility?: TicketVisibility;
+  attachments?: File[];
 }
 
 export const ticketPriorities = ["LOW", "MEDIUM", "HIGH"] as const;
@@ -43,10 +44,20 @@ function isCreatedTicket(value: unknown): value is CreatedTicket {
 }
 
 export async function createTicket(input: CreateTicketInput): Promise<CreatedTicket> {
+  const { attachments = [], ...ticketFields } = input;
+  const request: RequestInit =
+    attachments.length === 0
+      ? {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(ticketFields)
+        }
+      : {
+          method: "POST",
+          body: createTicketFormData(ticketFields, attachments)
+        };
   const response = await fetch("/api/tickets", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input)
+    ...request
   });
 
   if (!response.ok) {
@@ -59,6 +70,71 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
   }
 
   return body;
+}
+
+function createTicketFormData(
+  input: Omit<CreateTicketInput, "attachments">,
+  attachments: File[]
+): FormData {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) {
+      formData.append(key, String(value));
+    }
+  }
+  for (const attachment of attachments) {
+    formData.append("attachments", attachment);
+  }
+  return formData;
+}
+
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+function isTicketAttachment(value: unknown): value is TicketAttachment {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const attachment = value as Record<string, unknown>;
+  return (
+    typeof attachment.id === "string" &&
+    typeof attachment.fileName === "string" &&
+    typeof attachment.contentType === "string" &&
+    typeof attachment.sizeBytes === "number" &&
+    typeof attachment.createdAt === "string"
+  );
+}
+
+export async function listTicketAttachments(ticketId: string): Promise<TicketAttachment[]> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/attachments`);
+  if (!response.ok) {
+    throw new Error("Ticket attachments could not be loaded");
+  }
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("attachments" in body) ||
+    !Array.isArray(body.attachments) ||
+    !body.attachments.every(isTicketAttachment)
+  ) {
+    throw new Error("Ticket attachments returned an invalid response");
+  }
+  return body.attachments;
+}
+
+export function ticketAttachmentPath(
+  ticketId: string,
+  attachmentId: string,
+  preview = false
+): string {
+  const path = `/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  return preview ? `${path}?preview=true` : path;
 }
 
 export interface Ticket {
@@ -86,6 +162,17 @@ export class TicketStatusUpdateError extends Error {
   ) {
     super(message);
     this.name = "TicketStatusUpdateError";
+  }
+}
+
+export class TicketPriorityUpdateError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | undefined
+  ) {
+    super(message);
+    this.name = "TicketPriorityUpdateError";
   }
 }
 
@@ -135,8 +222,42 @@ function isListedTicket(value: unknown): value is ListedTicket {
   return isTicket(value) && "votes" in value && isVoteState(value.votes);
 }
 
-export async function listTickets(sort: TicketSort = "votes"): Promise<ListedTicket[]> {
-  const response = await fetch(sort === "votes" ? "/api/tickets" : `/api/tickets?sort=${sort}`);
+export const ticketSearchMaxLength = 200;
+
+export interface TicketSearchOptions {
+  /** Search text. Blank text lists tickets without searching. */
+  query?: string;
+  /** `all` finds tickets containing every word; `any` finds similar tickets, best match first. */
+  match?: "all" | "any";
+  limit?: number;
+}
+
+export function ticketListUrl(sort: TicketSort = "votes", search: TicketSearchOptions = {}) {
+  const parameters = new URLSearchParams();
+  const query = search.query?.trim();
+
+  if (sort !== "votes") {
+    parameters.set("sort", sort);
+  }
+  if (query) {
+    parameters.set("q", query);
+    if (search.match === "any") {
+      parameters.set("match", "any");
+    }
+  }
+  if (search.limit !== undefined) {
+    parameters.set("limit", String(search.limit));
+  }
+
+  const queryString = parameters.toString();
+  return queryString ? `/api/tickets?${queryString}` : "/api/tickets";
+}
+
+export async function listTickets(
+  sort: TicketSort = "votes",
+  search: TicketSearchOptions = {}
+): Promise<ListedTicket[]> {
+  const response = await fetch(ticketListUrl(sort, search));
 
   if (!response.ok) {
     throw new Error("Ticket listing failed");
@@ -205,6 +326,27 @@ export async function searchPublicSolutions(
   return body.solutions;
 }
 
+export async function listTicketHistory(): Promise<Ticket[]> {
+  const response = await fetch("/api/tickets/history");
+
+  if (!response.ok) {
+    throw new Error("Ticket history failed");
+  }
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("tickets" in body) ||
+    !Array.isArray(body.tickets) ||
+    !body.tickets.every(isTicket)
+  ) {
+    throw new Error("Ticket history returned an invalid response");
+  }
+
+  return body.tickets;
+}
+
 export function ticketPath(id: string): string {
   return `/tickets/${encodeURIComponent(id)}`;
 }
@@ -226,6 +368,86 @@ export async function getTicket(id: string): Promise<Ticket | null> {
     throw new Error("Ticket lookup returned an invalid response");
   }
 
+  return body;
+}
+
+export interface AiAnalysis {
+  summary: string;
+  category: string;
+  possibleCauses: string[];
+  troubleshootingSteps: string[];
+  possibleSolutions: string[];
+  technicianAssistanceReason: string;
+  generatedAt: string;
+}
+
+export interface AiAnalysisResponse {
+  status: "AVAILABLE" | "UNAVAILABLE";
+  analysis: AiAnalysis | null;
+  feedback: {
+    helpfulCount: number;
+    notHelpfulCount: number;
+    userFeedback: boolean | null;
+  };
+}
+
+function isAiAnalysis(value: unknown): value is AiAnalysis {
+  if (typeof value !== "object" || value === null) return false;
+  const analysis = value as Record<string, unknown>;
+  const isStringArray = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === "string");
+  return (
+    typeof analysis.summary === "string" &&
+    typeof analysis.category === "string" &&
+    isStringArray(analysis.possibleCauses) &&
+    isStringArray(analysis.troubleshootingSteps) &&
+    isStringArray(analysis.possibleSolutions) &&
+    typeof analysis.technicianAssistanceReason === "string" &&
+    typeof analysis.generatedAt === "string"
+  );
+}
+
+function isAiAnalysisResponse(value: unknown): value is AiAnalysisResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const body = value as Record<string, unknown>;
+  const feedback = body.feedback;
+  const feedbackRecord =
+    typeof feedback === "object" && feedback !== null
+      ? (feedback as Record<string, unknown>)
+      : null;
+  return (
+    (body.status === "AVAILABLE" || body.status === "UNAVAILABLE") &&
+    (body.analysis === null || isAiAnalysis(body.analysis)) &&
+    feedbackRecord !== null &&
+    typeof feedbackRecord.helpfulCount === "number" &&
+    typeof feedbackRecord.notHelpfulCount === "number" &&
+    (feedbackRecord.userFeedback === null || typeof feedbackRecord.userFeedback === "boolean")
+  );
+}
+
+export async function getAiAnalysis(ticketId: string): Promise<AiAnalysisResponse> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis`);
+  if (!response.ok) throw new Error("AI analysis lookup failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI analysis returned an invalid response");
+  return body;
+}
+
+export async function submitAiFeedback(
+  ticketId: string,
+  helped: boolean
+): Promise<AiAnalysisResponse> {
+  const response = await fetch(
+    `/api/tickets/${encodeURIComponent(ticketId)}/ai-analysis/feedback`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ helped })
+    }
+  );
+  if (!response.ok) throw new Error("AI feedback submission failed");
+  const body: unknown = await response.json();
+  if (!isAiAnalysisResponse(body)) throw new Error("AI feedback returned an invalid response");
   return body;
 }
 
@@ -278,6 +500,29 @@ export async function updateTicketStatus(ticketId: string, status: TicketStatus)
   return body;
 }
 
+export async function updateTicketPriority(
+  ticketId: string,
+  priority: TicketPriority
+): Promise<Ticket> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/priority`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ priority })
+  });
+
+  if (!response.ok) {
+    const { code, message } = await readApiError(response, "Ticket priority update failed");
+    throw new TicketPriorityUpdateError(message, response.status, code);
+  }
+
+  const body: unknown = await response.json();
+  if (!isTicket(body)) {
+    throw new Error("Ticket priority update returned an invalid response");
+  }
+
+  return body;
+}
+
 export const replyKinds = ["SOLUTION", "COMMENT"] as const;
 export type ReplyKind = (typeof replyKinds)[number];
 
@@ -294,6 +539,7 @@ export interface Reply extends VoteState {
   id: string;
   kind: ReplyKind;
   body: string;
+  createdByName: string | null;
   createdAt: string;
   endorsements: Endorsement[];
 }
@@ -327,6 +573,7 @@ function isReply(value: unknown): value is Reply {
     typeof reply.id === "string" &&
     replyKinds.includes(reply.kind as ReplyKind) &&
     typeof reply.body === "string" &&
+    (typeof reply.createdByName === "string" || reply.createdByName === null) &&
     typeof reply.createdAt === "string" &&
     Array.isArray(reply.endorsements) &&
     reply.endorsements.every(isEndorsement)
@@ -378,6 +625,23 @@ export async function createReply(ticketId: string, body: string, kind: ReplyKin
   }
 
   return reply;
+}
+
+export async function completeTicket(ticketId: string): Promise<Ticket> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/complete`, {
+    method: "POST"
+  });
+
+  if (!response.ok) {
+    throw new Error("Ticket completion failed");
+  }
+
+  const ticket: unknown = await response.json();
+  if (!isTicket(ticket)) {
+    throw new Error("Ticket completion returned an invalid response");
+  }
+
+  return ticket;
 }
 
 export type VoteValue = -1 | 1;

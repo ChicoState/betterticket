@@ -48,6 +48,47 @@ describe("TicketForm", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reports the title as it is typed and clears it after a successful submission", async () => {
+    // vi.stubGlobal(
+    //   "fetch",
+    //   vi.fn().mockResolvedValue(
+    //     new Response(JSON.stringify(ticketResponse), {
+    //       status: 201,
+    //       headers: { "content-type": "application/json" }
+    //     })
+    //   )
+    // );
+    // const fetchMock = vi.fn().mockResolvedValue(
+    //   new Response(
+    //     JSON.stringify({
+    //       error: {
+    //         code: "INTERNAL_ERROR",
+    //         message: "The ticket request could not be completed"
+    //       }
+    //     }),
+    //     { status: 500, headers: { "content-type": "application/json" } }
+    //   )
+    // );
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(ticketResponse), {
+        status: 201,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    stubTicketFetch(fetchMock);
+    // fetchMock.mockName("ticket creation fetch");
+    const onTitleChange = vi.fn();
+    render(<TicketForm onTitleChange={onTitleChange} />);
+
+    fillRequiredFields();
+    expect(onTitleChange).toHaveBeenLastCalledWith("Laptop will not start");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
+
+    await screen.findByText("Your ticket has been created.");
+    expect(onTitleChange).toHaveBeenLastCalledWith("");
+  });
+
   it("submits the approved ticket fields and shows confirmation", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(ticketResponse), {
@@ -56,8 +97,8 @@ describe("TicketForm", () => {
       })
     );
     stubTicketFetch(fetchMock);
-    render(<TicketForm />);
 
+    render(<TicketForm />);
     fillRequiredFields();
     fireEvent.change(screen.getByLabelText("Additional information"), {
       target: { value: "Started after an update." }
@@ -89,8 +130,8 @@ describe("TicketForm", () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify(ticketResponse), { status: 201 }));
     stubTicketFetch(fetchMock);
-    render(<TicketForm />);
 
+    render(<TicketForm />);
     fillRequiredFields();
     fireEvent.change(screen.getByLabelText("Priority"), { target: { value: priority } });
     fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
@@ -165,8 +206,8 @@ describe("TicketForm", () => {
         })
     );
     stubTicketFetch(fetchMock);
-    render(<TicketForm />);
 
+    render(<TicketForm />);
     fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
 
@@ -186,7 +227,7 @@ describe("TicketForm", () => {
     await screen.findByText("Your ticket has been created.");
   });
 
-  it("lets a signed-in user choose anonymous posting", async () => {
+  it("lets a ticket creator choose anonymous posting", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(ticketResponse), {
         status: 201,
@@ -194,16 +235,7 @@ describe("TicketForm", () => {
       })
     );
     stubTicketFetch(fetchMock);
-    render(
-      <TicketForm
-        currentUser={{
-          id: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
-          name: "Uma User",
-          username: "uma",
-          role: "USER"
-        }}
-      />
-    );
+    render(<TicketForm />);
 
     fillRequiredFields();
     fireEvent.click(screen.getByLabelText("Post anonymously"));
@@ -224,6 +256,58 @@ describe("TicketForm", () => {
     });
   });
 
+  it("lets a signed-in user select an attachment and submits multipart data", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(ticketResponse), {
+        status: 201,
+        headers: { "content-type": "application/json" }
+      })
+    );
+
+    stubTicketFetch(fetchMock);
+    render(<TicketForm />);
+    fillRequiredFields();
+    const file = new File([new Uint8Array([1, 2, 3])], "screen.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Choose files"), { target: { files: [file] } });
+
+    expect(screen.getByText("screen.png")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
+
+    await screen.findByText("Your ticket has been created.");
+    const request = fetchMock.mock.calls[0];
+    expect(request?.[0]).toBe("/api/tickets");
+    expect(request?.[1]?.method).toBe("POST");
+    expect(request?.[1]?.headers).toBeUndefined();
+    expect(request?.[1]?.body).toBeInstanceOf(FormData);
+    expect((request?.[1]?.body as FormData).getAll("attachments")).toEqual([file]);
+  });
+
+  // render(<TicketForm />);
+  it("accepts dropped files and lets the user remove them", () => {
+    render(<TicketForm />);
+    const file = new File([new Uint8Array([1, 2, 3])], "dropped.png", {
+      type: "image/png"
+    });
+
+    fireEvent.drop(screen.getByText("Drop files here or").parentElement as HTMLElement, {
+      dataTransfer: { files: [file] }
+    });
+
+    expect(screen.getByText("dropped.png")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove dropped.png" }));
+    expect(screen.queryByText("dropped.png")).not.toBeInTheDocument();
+  });
+
+  // render(<TicketForm />);
+  it("offers every visibility and attachments to the signed-in creator", () => {
+    render(<TicketForm />);
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).toBeEnabled();
+    }
+    expect(screen.getByLabelText("Choose files")).toBeInTheDocument();
+    expect(screen.queryByText(/Sign in/)).not.toBeInTheDocument();
+  });
+
   it("shows an accessible error and keeps the entered values", async () => {
     vi.stubGlobal(
       "fetch",
@@ -239,8 +323,8 @@ describe("TicketForm", () => {
         )
       )
     );
-    render(<TicketForm />);
 
+    render(<TicketForm />);
     fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
 

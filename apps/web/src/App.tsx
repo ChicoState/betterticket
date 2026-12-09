@@ -3,17 +3,22 @@ import { useEffect, useState } from "react";
 import { AccountMenu, type AccountSession } from "./auth/AccountMenu.js";
 import { AuthGateway } from "./auth/AuthGateway.js";
 import { getCurrentUser, logout } from "./auth/auth-api.js";
+import { safeReturnPath, signInHref } from "./auth/return-path.js";
 import { NotificationPane } from "./notifications/NotificationPane.js";
 import { SettingsPage } from "./settings/SettingsPage.js";
 import { CommonQuestions } from "./tickets/CommonQuestions.js";
 import { TicketDetail } from "./tickets/TicketDetail.js";
 import { TicketForm } from "./tickets/TicketForm.js";
+import { TicketHistory } from "./tickets/TicketHistory.js";
 import { TicketList } from "./tickets/TicketList.js";
+import { TicketSuggestions } from "./tickets/TicketSuggestions.js";
+import { TicketUpdatePanel } from "./updates/TicketUpdatePanel.js";
 
 const newTicketPath = "/new";
 const commonQuestionsPath = "/common-questions";
 const ticketListPath = "/tickets";
 const settingsPath = "/settings";
+const historyPath = "/history";
 
 const pageTitles = {
   login: "Welcome",
@@ -21,7 +26,8 @@ const pageTitles = {
   questions: "Common questions",
   new: "Create a ticket",
   ticket: "Ticket details",
-  settings: "Settings"
+  settings: "Settings",
+  history: "Ticket history"
 };
 
 type Page =
@@ -30,6 +36,7 @@ type Page =
   | { type: "questions" }
   | { type: "new" }
   | { type: "settings" }
+  | { type: "history" }
   | { type: "ticket"; ticketId: string };
 
 function readPage(pathname: string): Page {
@@ -52,7 +59,16 @@ function readPage(pathname: string): Page {
     return { type: "settings" };
   }
 
+  if (path === historyPath) {
+    return { type: "history" };
+  }
+
   return path === newTicketPath ? { type: "new" } : { type: "login" };
+}
+
+/** Where the gateway sends a visitor once they are signed in. */
+function returnPathAfterSignIn(): string {
+  return safeReturnPath(new URLSearchParams(window.location.search).get("next"));
 }
 
 function decodeTicketId(ticketId: string): string {
@@ -67,6 +83,7 @@ export function App() {
   const page = readPage(window.location.pathname);
   const [, refreshLocation] = useState(0);
   const [session, setSession] = useState<AccountSession | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
   const isLoginPage = page.type === "login";
   const isNewTicketPage = page.type === "new";
 
@@ -100,7 +117,7 @@ export function App() {
 
   useEffect(() => {
     if (page.type === "login" && session?.type === "authenticated") {
-      window.history.replaceState({}, "", ticketListPath);
+      window.history.replaceState({}, "", returnPathAfterSignIn());
       refreshLocation((current) => current + 1);
     }
   }, [page.type, session]);
@@ -157,23 +174,44 @@ export function App() {
         <SettingsPage session={session} />
       ) : page.type === "questions" ? (
         <CommonQuestions />
+      ) : page.type === "history" ? (
+        <main className="tickets-page">
+          <section className="tickets-intro" aria-labelledby="page-title">
+            <div>
+              <p className="eyebrow">Your account</p>
+              <h1 id="page-title">Ticket history</h1>
+              <p>Review tickets you have submitted and open one to see its details.</p>
+            </div>
+          </section>
+          <TicketHistory currentUser={session?.type === "authenticated" ? session.user : null} />
+        </main>
       ) : isNewTicketPage ? (
         <main className="form-page">
-          <section className="intro" aria-labelledby="page-title">
-            <p className="eyebrow">Support request</p>
-            <h1 id="page-title">Tell us what went wrong.</h1>
-            <p>
-              Share enough context for a technician to start investigating. You can create this
-              ticket without an account.
-            </p>
+          <section className="form-panel" aria-labelledby="page-title">
+            <h1 id="page-title">Create a ticket</h1>
+            {session === null ? (
+              <p className="list-message" role="status">
+                Loading…
+              </p>
+            ) : session.type === "anonymous" ? (
+              <p className="list-message">
+                <a href={signInHref(newTicketPath)}>Sign in</a> to create a ticket. You can still{" "}
+                <a href={ticketListPath}>browse existing tickets</a> without an account.
+              </p>
+            ) : (
+              <TicketForm onTitleChange={setDraftTitle} />
+            )}
           </section>
 
-          <section className="form-panel" aria-label="Create a support ticket">
-            <TicketForm currentUser={session?.type === "authenticated" ? session.user : null} />
-          </section>
+          {session?.type === "authenticated" ? (
+            <div className="form-sidebar">
+              <TicketSuggestions title={draftTitle} />
+            </div>
+          ) : null}
         </main>
       ) : page.type === "list" ? (
         <main className="tickets-page">
+          {session?.type === "authenticated" ? <TicketUpdatePanel /> : null}
           <section className="tickets-intro" aria-labelledby="page-title">
             <div>
               <p className="eyebrow">Ticket queue</p>
@@ -188,7 +226,7 @@ export function App() {
           <TicketList currentUser={session?.type === "authenticated" ? session.user : null} />
         </main>
       ) : (
-        <AuthGateway onAuthenticated={() => window.location.assign(ticketListPath)} />
+        <AuthGateway onAuthenticated={() => window.location.assign(returnPathAfterSignIn())} />
       )}
 
       <footer>

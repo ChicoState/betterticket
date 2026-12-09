@@ -45,6 +45,8 @@ describe("example data", () => {
     const replies = await database.select().from(ticketReplies);
     expect(replies.some((reply) => reply.kind === "COMMENT")).toBe(true);
     expect(replies.some((reply) => reply.kind === "SOLUTION")).toBe(true);
+    expect(replies.some((reply) => reply.creatorUserId !== null)).toBe(true);
+    expect(replies.some((reply) => reply.creatorUserId === null)).toBe(true);
     expect((await database.select().from(replyEndorsements)).length).toBeGreaterThan(0);
     expect((await database.select().from(notifications)).length).toBeGreaterThan(0);
     expect(await database.select().from(notificationSettings)).toEqual([

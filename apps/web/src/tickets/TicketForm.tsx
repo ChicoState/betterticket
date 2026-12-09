@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { AuthenticatedUser } from "../auth/auth-api.js";
 import { RelatedQuestions, QuestionList } from "./CommonQuestions.js";
 import {
   createTicket,
@@ -9,6 +8,7 @@ import {
   type CreateTicketInput,
   type PublicSolution
 } from "./ticket-api.js";
+import { TicketAttachmentInput } from "./TicketAttachmentInput.js";
 
 type SubmissionState =
   | { type: "idle" }
@@ -35,13 +35,16 @@ function readFormInput(form: HTMLFormElement): CreateTicketInput {
   };
 }
 
+/** Creating a ticket requires an account; App shows signed-out visitors a sign-in prompt instead. */
 interface TicketFormProps {
-  currentUser?: AuthenticatedUser | null;
+  /** Called with the title as it is typed, and with an empty title when the form resets. */
+  onTitleChange?: (title: string) => void;
 }
 
-export function TicketForm({ currentUser = null }: TicketFormProps) {
+export function TicketForm({ onTitleChange }: TicketFormProps) {
   const [title, setTitle] = useState("");
   const [submission, setSubmission] = useState<SubmissionState>(initialState);
+  const [attachments, setAttachments] = useState<File[]>([]);
 
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const isReviewing = submission.type === "review";
@@ -79,9 +82,11 @@ export function TicketForm({ currentUser = null }: TicketFormProps) {
     setSubmission({ type: "submitting" });
 
     try {
-      const ticket = await createTicket(input);
+      const ticket = await createTicket({ ...input, attachments });
       form.reset();
       setTitle("");
+      setAttachments([]);
+      onTitleChange?.("");
       setSubmission({ type: "success", ticketId: ticket.id });
     } catch {
       setSubmission({ type: "error" });
@@ -105,7 +110,9 @@ export function TicketForm({ currentUser = null }: TicketFormProps) {
             maxLength={160}
             value={title}
             onChange={(event) => {
-              setTitle(event.currentTarget.value);
+              const nextTitle = event.currentTarget.value;
+              setTitle(nextTitle);
+              onTitleChange?.(nextTitle);
               if (isReviewing) setSubmission(initialState);
             }}
             aria-describedby="title-hint"
@@ -176,20 +183,16 @@ export function TicketForm({ currentUser = null }: TicketFormProps) {
           />
         </div>
 
-        {currentUser ? (
-          <div className="field checkbox-field">
-            <input id="post-anonymously" name="postAnonymously" type="checkbox" />
-            <label htmlFor="post-anonymously">Post anonymously</label>
-            <p className="field-hint">Your name will not appear on this public ticket.</p>
-          </div>
-        ) : null}
+        <div className="field checkbox-field">
+          <input id="post-anonymously" name="postAnonymously" type="checkbox" />
+          <label htmlFor="post-anonymously">Post anonymously</label>
+          <p className="field-hint">Your name will not appear on this public ticket.</p>
+        </div>
 
         <div className="field">
           <label htmlFor="visibility">Ticket visibility</label>
           <p className="field-hint" id="visibility-hint">
-            {currentUser
-              ? "Choose who can view and reply to this ticket."
-              : "Sign in to choose a restricted visibility. Anonymous visitors can create public tickets only."}
+            Choose who can view this ticket. Replying always requires an account.
           </p>
           <select
             id="visibility"
@@ -198,19 +201,17 @@ export function TicketForm({ currentUser = null }: TicketFormProps) {
             defaultValue="PUBLIC"
           >
             <option value="PUBLIC">Public (Everyone)</option>
-            <option value="AUTHENTICATED" disabled={!currentUser}>
-              Logged-in Users Only
-            </option>
-            <option value="PRIVATE" disabled={!currentUser}>
-              Private (You and IT Only)
-            </option>
+            <option value="AUTHENTICATED">Logged-in Users Only</option>
+            <option value="PRIVATE">Private (You and IT Only)</option>
           </select>
           <ul className="field-hint visibility-help">
-            <li>Public: everyone can view and reply, including anonymous visitors.</li>
+            <li>Public: everyone can view; signed-in users can reply.</li>
             <li>Logged-in Users Only: signed-in users can view and reply.</li>
             <li>Private: only you and IT technicians can view and reply.</li>
           </ul>
         </div>
+
+        <TicketAttachmentInput files={attachments} onChange={setAttachments} />
 
         {submission.type === "review" ? (
           <section className="related-solutions" aria-labelledby="existing-answer-title">

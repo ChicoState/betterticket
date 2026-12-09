@@ -1,19 +1,19 @@
 # BetterTicket
 
-BetterTicket is a public ticketing web application. It supports anonymous ticket creation, viewing, and replies through a React frontend and Fastify API, plus a minimal provisioned-user login, technician-assignment and status-update backend, ticket status notifications, and per-user notification settings, and suggested solutions that IT technicians can endorse. Tickets, replies, endorsements, users, notifications, notification settings, and server-side sessions are stored in PostgreSQL.
+BetterTicket is a public ticketing web application. Anyone can browse and read public tickets through a React frontend and Fastify API; creating tickets and replying require an account. It also supports signed-in ticket attachments, authenticated ticket and reply voting, a minimal provisioned-user login, technician assignment, technician-managed ticket priority and progress status, ticket status notifications, an active-ticket update panel, per-user notification settings, and suggested solutions that IT technicians can endorse. Ticket data, votes, and attachment metadata are stored in PostgreSQL; attachment content is stored in S3-compatible object storage.
 
 ## Repository map
 
-| Location                    | Purpose                                                               |
-| --------------------------- | --------------------------------------------------------------------- |
-| `apps/web`                  | React/Vite ticket, reply, endorsement, and creation frontend + tests. |
-| `apps/api`                  | Fastify API, Drizzle schema/migrations, and API/database tests.       |
-| `docker/` and `compose.yml` | Pinned Docker toolchain and local PostgreSQL/S3-compatible services.  |
-| `scripts/smoke.sh`          | Disposable infrastructure smoke test.                                 |
-| `.github/workflows/`        | Pull-request checks and scheduled CodeQL analysis.                    |
-| `.agents/skills/`           | Repository-specific Codex skills.                                     |
-| `docs/`                     | Product specs, implementation plans, and architecture decisions.      |
-| `infrastructure_plan.md`    | Approved infrastructure decisions and deferred product decisions.     |
+| Location                    | Purpose                                                              |
+| --------------------------- | -------------------------------------------------------------------- |
+| `apps/web`                  | React/Vite tickets, attachments, voting, settings, and tests.        |
+| `apps/api`                  | Fastify API, Drizzle schema/migrations, and API/database tests.      |
+| `docker/` and `compose.yml` | Pinned Docker toolchain and local PostgreSQL/S3-compatible services. |
+| `scripts/smoke.sh`          | Disposable infrastructure smoke test.                                |
+| `.github/workflows/`        | Pull-request checks and scheduled CodeQL analysis.                   |
+| `.agents/skills/`           | Repository-specific Codex skills.                                    |
+| `docs/`                     | Product specs, implementation plans, and architecture decisions.     |
+| `infrastructure_plan.md`    | Approved infrastructure decisions and deferred product decisions.    |
 
 ## Getting started
 
@@ -46,7 +46,7 @@ BetterTicket is a public ticketing web application. It supports anonymous ticket
    docker compose --profile tools run --rm --service-ports toolchain pnpm dev
    ```
 
-6. Run the quality checks in the toolchain container, then the host Docker smoke test. PostgreSQL must be running because the API suite includes a real persistence test:
+6. Run the quality checks in the toolchain container, then the host Docker smoke test. PostgreSQL and object storage must be running because the API suite includes real persistence and object-storage tests:
 
    ```sh
    docker compose --profile tools run --rm toolchain pnpm format:check
@@ -68,19 +68,51 @@ BetterTicket is a public ticketing web application. It supports anonymous ticket
 
 ## Ticket creation baseline
 
-Anonymous visitors can submit a title, issue description, setup details, and optional additional information. `POST /api/tickets` validates the request, rejects unknown fields, and stores the ticket with a generated UUID, `OPEN` status, and timestamps. See [the feature spec](docs/specs/ticket-creation.md) and [ADR-001](docs/decisions/001-anonymous-ticket-creation.md) for scope and rationale.
+Signed-in users can submit a title, issue description, setup details, and optional additional information; signed-out visitors see a sign-in prompt at `/new`, and `POST /api/tickets` returns `401` without a session. `POST /api/tickets` validates the request, rejects unknown fields, and stores the ticket with a generated UUID, `OPEN` status, and timestamps. See [the feature spec](docs/specs/ticket-creation.md) and [ADR-001](docs/decisions/001-anonymous-ticket-creation.md) and [ADR-018](docs/decisions/018-require-sign-in.md) for scope and rationale.
+
+## Ticket attachments
+
+Signed-in users can add as many as five screenshots or other supported files while creating a ticket by choosing files or dropping them below the visibility control. The server accepts PNG, JPEG, WebP, GIF, PDF, UTF-8 text/log, DOCX, XLSX, and PPTX files; each file is limited to 10 MiB and all files together to 25 MiB. Attachment content is inspected instead of trusting the browser-provided MIME type, and macro-enabled Office documents are rejected. The ticket and all attachment metadata are created atomically; uploaded objects are removed if persistence fails.
+
+Attachments inherit the ticket's visibility. Images are previewed on the ticket page, while every attachment has an authenticated download route protected by the same ticket-access check. See [the attachment spec](docs/specs/ticket-attachments.md), [implementation plan](docs/plans/ticket-attachments.md), and [ADR-014](docs/decisions/014-ticket-attachment-storage-and-access.md).
 
 ## Ticket viewer baseline
 
-The anonymous ticket list is at `/tickets`, each ticket opens at `/tickets/:id`, and the ticket form lives at `/new`. `GET /api/tickets` returns the 100 most recently created tickets as `{ "tickets": [...] }`, and `GET /api/tickets/:id` returns one ticket or a `404`. Everything a visitor submits is publicly visible. See [the feature spec](docs/specs/ticket-viewer.md) and [ADR-002](docs/decisions/002-anonymous-ticket-viewing.md) for scope and rationale.
+The ticket list is at `/tickets` and needs no account, each ticket opens at `/tickets/:id`, and the ticket form lives at `/new`. `GET /api/tickets` returns the 100 most recently created tickets as `{ "tickets": [...] }`, and `GET /api/tickets/:id` returns one ticket or a `404`. Everything a visitor submits is publicly visible. See [the feature spec](docs/specs/ticket-viewer.md) and [ADR-002](docs/decisions/002-anonymous-ticket-viewing.md) for scope and rationale.
+
+## Ticket history
+
+Signed-in users can open **Ticket history** from their account menu to review their own submitted
+tickets. `GET /api/tickets/history` requires the current session and returns up to 100 tickets
+created by that session user, ordered newest first. The API derives ownership from the session;
+no user ID is accepted from the browser. Each history entry links to the existing ticket detail
+page. See [the ticket history spec](docs/specs/ticket-history.md).
+
+## Ticket search
+
+The ticket list at `/tickets` has a search form, and the new-ticket form at `/new` has an "Already solved?" sidebar that shows tickets similar to the title being typed and lets visitors search without leaving the form. `GET /api/tickets` accepts optional `q` (up to 200 characters), `match` (`all` or `any`), and `limit` (1–100) query parameters. A search matches words, ignoring case, punctuation, and small misspellings (through the `pg_trgm` extension enabled by a migration), in a ticket's title, description, setup, additional information, and reply bodies; `match=all` requires every word, and `match=any` returns similar tickets ranked by how many words they share. Search only returns tickets the viewer could already see. See [the feature spec](docs/specs/ticket-search.md) and [ADR-015](docs/decisions/015-ticket-search.md).
 
 ## Ticket progress
 
 Ticket detail pages show the current public status, a five-stage progress timeline, and the ticket's last-updated time. New tickets start `OPEN` and the approved forward-only lifecycle is `OPEN` → `UNDER_REVIEW` → `IN_PROGRESS` → `RESOLVED` → `COMPLETED`. Authenticated users with the existing `TECHNICIAN` role can advance any ticket one adjacent stage at a time through `PATCH /api/tickets/:ticketId/status` with `{"status":"UNDER_REVIEW"}`. Regular users and anonymous visitors cannot change status, and technicians stop at `RESOLVED`; `COMPLETED` is reserved for the ticket owner's confirmation in a later issue #8 slice. See [the feature spec](docs/specs/ticket-progress.md), [ADR-007](docs/decisions/007-technician-status-updates.md), and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
 
+## Ticket priority
+
+Ticket creators choose `LOW`, `MEDIUM`, or `HIGH` priority, defaulting to `MEDIUM`. Priority is shown on ticket lists and detail pages, and `GET /api/tickets?sort=priority` orders current values from high to low. Signed-in technicians can change the same priority after creation from the ticket detail page or through `PATCH /api/tickets/:ticketId/priority` with `{"priority":"HIGH"}`. Regular users and anonymous visitors can see priority but cannot change it. A changed priority refreshes the ticket's last-updated time, while selecting the current value is a no-op. See [the feature spec](docs/specs/ticket-priority.md), [ADR-009](docs/decisions/009-ticket-priority.md), and [ADR-019](docs/decisions/019-technician-managed-ticket-priority.md).
+
 ## Ticket status notifications
 
 Each technician status change notifies the signed-in user who created the ticket, including anonymous posts, whose notifications stay private. Signed-in users see a notification button in the header with an unread count. The browser polls `GET /api/notifications` every 30 seconds and when the window regains focus, and opening the pane calls `POST /api/notifications/read`. See [the feature spec](docs/specs/ticket-status-notifications.md) and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
+
+## My ticket updates
+
+Signed-in users see **My ticket updates** above the `/tickets` queue. It lists their `OPEN`,
+`UNDER_REVIEW`, `IN_PROGRESS`, and `RESOLVED` tickets until they are marked `COMPLETED`, and
+summarizes unseen suggested solutions, comments, and status changes. Expanding a ticket shows the
+new solution text and marks only that ticket's panel activity as seen; the header notification bell
+keeps its separate read state. The panel polls every 30 seconds and when the window regains focus.
+See [the feature spec](docs/specs/ticket-update-panel.md) and
+[ADR-016](docs/decisions/016-owner-ticket-update-panel.md).
 
 ## Notification settings
 
@@ -88,7 +120,7 @@ Signed-in users can open **Settings** from the account menu (`/settings`) to sav
 
 ## Ticket replies baseline
 
-Each ticket page shows its replies, oldest first, with a form for adding one without signing in. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters. Replies are anonymous and public: they carry no author or role, so a submitter's reply and a technician's look the same until replies are tied to accounts. See [the feature spec](docs/specs/ticket-replies.md) and [ADR-004](docs/decisions/004-anonymous-ticket-replies.md) for scope and rationale.
+Each ticket page shows its replies, oldest first, to anyone who can view the ticket. Signed-in users get a form for adding one; signed-out visitors get a sign-in link that returns to the ticket. `GET /api/tickets/:id/replies` returns the ticket's 200 most recent replies as `{ "replies": [...] }`, and `POST /api/tickets/:id/replies` stores a `{ "body": "..." }` reply of up to 5,000 characters and returns `401` without a session. Replies show the author's display name; historical signed-out and deleted-account replies display as `Anonymous`. The API derives attribution from the server-side session and exposes no creator ID or username. See [the feature spec](docs/specs/ticket-replies.md), [ADR-017](docs/decisions/017-reply-author-attribution.md), and [ADR-018](docs/decisions/018-require-sign-in.md) for scope and rationale.
 
 ## Suggested solutions and endorsements
 
@@ -149,8 +181,9 @@ See [the IT accounts spec](docs/specs/it-accounts.md) and [ADR-006](docs/decisio
 
 ## Public registration and login
 
-The homepage (`/`) lets a visitor sign in, create a regular-user account, or continue anonymously
-to `/tickets`. `POST /api/users` creates only `USER` accounts; it never accepts a role from the
+The homepage (`/`) lets a visitor sign in, create a regular-user account, or browse `/tickets`
+without signing in. Sign-in links elsewhere carry a `next` path; after signing in, the visitor
+returns there when it is a same-origin path, and to `/tickets` otherwise. `POST /api/users` creates only `USER` accounts; it never accepts a role from the
 browser. Technician (IT) accounts are created with `pnpm user:create` or promoted with `pnpm user:set-role`. New accounts return to
 the login form rather than creating a session automatically. See [the feature spec](docs/specs/public-registration-and-login.md) and [ADR-004](docs/decisions/004-public-regular-user-registration.md).
 
@@ -170,7 +203,7 @@ Before enabling a release workflow, select the static host, API container host, 
 
 Signed-in users and technicians can upvote or downvote directly from each card in the Tickets list or from the bottom of a ticket detail page, and vote independently on replies. Both controls use thumbs-up and thumbs-down icons. Each account has one vote per ticket and one per reply; select the same direction to remove it or the other direction to switch. Visitors can see totals and sign in to vote. The API checks the session on every vote request.
 
-Apply migrations through `0011_ticket_and_reply_votes` with `docker compose --profile tools run --rm toolchain pnpm db:migrate` before starting the updated application.
+Apply migrations through `0014_left_ego` with `docker compose --profile tools run --rm toolchain pnpm db:migrate` before starting the updated application.
 
 ## Troubleshooting
 

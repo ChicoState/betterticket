@@ -1,4 +1,18 @@
-import { and, asc, count, desc, eq, inArray, lt, max, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  max,
+  ne,
+  or,
+  sql,
+  type SQL
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
@@ -10,6 +24,7 @@ import type {
 } from "../updates/ticket-update-repository.js";
 import { InvalidTicketUpdateCursorError } from "../updates/ticket-update-repository.js";
 import { notifications, ticketReplies, tickets, ticketUpdateReads, users } from "./schema.js";
+import { publicProfileSql } from "../profiles/public-profile-sql.js";
 
 interface UpdateCursor {
   latestActivityAt: Date;
@@ -24,7 +39,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
     options: { limit: number; cursor?: string }
   ): Promise<{ updates: TicketUpdateSummaryRecord[]; nextCursor: string | null }> {
     const cursor = options.cursor ? decodeCursor(options.cursor) : null;
-    const latestActivity = latestActivityExpression();
+    const latestActivity = latestActivityExpression(userId);
     const seenThrough = sql<Date>`coalesce(${ticketUpdateReads.seenThrough}, ${tickets.createdAt})`;
     const cursorFilter = cursor
       ? or(
@@ -39,18 +54,22 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         title: tickets.title,
         status: tickets.status,
         priority: tickets.priority,
+        isAnonymous: tickets.isAnonymous,
+        creatorName: users.name,
+        creatorProfile: publicProfileSql,
         latestActivityAt: latestActivity,
         newSolutionCount:
-          sql<number>`(select count(*) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${ticketReplies.kind} = 'SOLUTION' and date_trunc('milliseconds', ${ticketReplies.createdAt}) > ${seenThrough})`.mapWith(
+          sql<number>`(select count(*) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${ticketReplies.kind} = 'SOLUTION' and ${nonOwnerReplyActivity(userId)} and date_trunc('milliseconds', ${ticketReplies.createdAt}) > ${seenThrough})`.mapWith(
             Number
           ),
         newCommentCount:
-          sql<number>`(select count(*) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${ticketReplies.kind} = 'COMMENT' and date_trunc('milliseconds', ${ticketReplies.createdAt}) > ${seenThrough})`.mapWith(
+          sql<number>`(select count(*) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${ticketReplies.kind} = 'COMMENT' and ${nonOwnerReplyActivity(userId)} and date_trunc('milliseconds', ${ticketReplies.createdAt}) > ${seenThrough})`.mapWith(
             Number
           ),
         hasStatusChange: sql<boolean>`exists(select 1 from ${notifications} where ${notifications.ticketId} = ${tickets.id} and ${notifications.userId} = ${userId} and date_trunc('milliseconds', ${notifications.createdAt}) > ${seenThrough})`
       })
       .from(tickets)
+      .leftJoin(users, eq(tickets.creatorUserId, users.id))
       .leftJoin(
         ticketUpdateReads,
         and(eq(ticketUpdateReads.ticketId, tickets.id), eq(ticketUpdateReads.userId, userId))
@@ -66,7 +85,13 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
       .limit(options.limit + 1);
 
     const hasNextPage = rows.length > options.limit;
-    const updates = rows.slice(0, options.limit);
+    const updates = rows
+      .slice(0, options.limit)
+      .map(({ isAnonymous, creatorName, creatorProfile, ...row }) => ({
+        ...row,
+        createdByName: isAnonymous ? null : creatorName,
+        createdByProfile: isAnonymous ? null : creatorProfile
+      }));
     const last = updates.at(-1);
     return {
       updates,
@@ -101,6 +126,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         id: ticketReplies.id,
         body: ticketReplies.body,
         createdByName: users.name,
+        createdByProfile: publicProfileSql,
         createdAt: ticketReplies.createdAt
       })
       .from(ticketReplies)
@@ -109,6 +135,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         and(
           eq(ticketReplies.ticketId, ticketId),
           eq(ticketReplies.kind, "SOLUTION"),
+          nonOwnerReplyActivity(userId),
           afterCutoff(ticketReplies.createdAt, cutoff)
         )
       )
@@ -125,6 +152,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
           and(
             eq(ticketReplies.ticketId, ticketId),
             eq(ticketReplies.kind, "COMMENT"),
+            nonOwnerReplyActivity(userId),
             afterCutoff(ticketReplies.createdAt, cutoff),
             detailCutoff ? atOrBefore(ticketReplies.createdAt, detailCutoff) : undefined
           )
@@ -193,7 +221,7 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
         transaction
           .select({ latest: max(ticketReplies.createdAt) })
           .from(ticketReplies)
-          .where(eq(ticketReplies.ticketId, ticketId)),
+          .where(and(eq(ticketReplies.ticketId, ticketId), nonOwnerReplyActivity(userId))),
         transaction
           .select({ latest: max(notifications.createdAt) })
           .from(notifications)
@@ -226,12 +254,16 @@ export class PostgresTicketUpdateRepository implements TicketUpdateRepository {
   }
 }
 
-function latestActivityExpression() {
+function latestActivityExpression(userId: string) {
   return sql<Date>`date_trunc('milliseconds', greatest(
     ${tickets.createdAt},
-    coalesce((select max(${ticketReplies.createdAt}) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id}), ${tickets.createdAt}),
+    coalesce((select max(${ticketReplies.createdAt}) from ${ticketReplies} where ${ticketReplies.ticketId} = ${tickets.id} and ${nonOwnerReplyActivity(userId)}), ${tickets.createdAt}),
     coalesce((select max(${notifications.createdAt}) from ${notifications} where ${notifications.ticketId} = ${tickets.id}), ${tickets.createdAt})
   ))`.mapWith(tickets.createdAt);
+}
+
+function nonOwnerReplyActivity(userId: string): SQL {
+  return or(isNull(ticketReplies.creatorUserId), ne(ticketReplies.creatorUserId, userId))!;
 }
 
 function latestDate(values: Array<Date | undefined>): Date | null {

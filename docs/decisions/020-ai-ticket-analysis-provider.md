@@ -1,4 +1,4 @@
-# ADR-014: Optional server-side provider for ticket analysis
+# ADR-020: Optional server-side provider for ticket analysis
 
 ## Status
 

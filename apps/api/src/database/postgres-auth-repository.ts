@@ -8,6 +8,7 @@ import { normalizeUsername, type AuthenticatedUser } from "../auth/auth-contract
 import type { AuthRepository, CreatedSession } from "../auth/auth-repository.js";
 import type { CreateUserInput, LoginInput, UserRole } from "../auth/auth-contract.js";
 import { sessions, users } from "./schema.js";
+import { avatarUrl } from "../profiles/profile-contract.js";
 
 const sessionLifetimeMilliseconds = 24 * 60 * 60 * 1_000;
 const dummyPasswordHash = hash("BetterTicket dummy authentication password", { type: argon2id });
@@ -21,7 +22,8 @@ function withoutPassword(user: typeof users.$inferSelect): AuthenticatedUser {
     id: user.id,
     name: user.name,
     username: user.username,
-    role: user.role
+    role: user.role,
+    avatarUrl: avatarUrl(user.avatarId)
   };
 }
 
@@ -69,7 +71,8 @@ export class PostgresAuthRepository implements AuthRepository {
         id: users.id,
         name: users.name,
         username: users.username,
-        role: users.role
+        role: users.role,
+        avatarId: users.avatarId
       })
       .from(sessions)
       .innerJoin(users, eq(sessions.userId, users.id))
@@ -77,7 +80,9 @@ export class PostgresAuthRepository implements AuthRepository {
         and(eq(sessions.tokenHash, hashSessionToken(token)), gt(sessions.expiresAt, new Date()))
       );
 
-    return user ?? null;
+    if (!user) return null;
+    const { avatarId, ...identity } = user;
+    return { ...identity, avatarUrl: avatarUrl(avatarId) };
   }
 
   async deleteSession(token: string): Promise<void> {

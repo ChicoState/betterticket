@@ -16,6 +16,7 @@ export interface AuthenticatedUser {
   name: string;
   username: string;
   role: UserRole;
+  avatarUrl?: string | null;
 }
 
 export interface LoginInput {
@@ -76,7 +77,8 @@ export const authenticatedUserResponseSchema = {
     id: { type: "string", format: "uuid" },
     name: { type: "string" },
     username: { type: "string" },
-    role: { type: "string", enum: userRoles }
+    role: { type: "string", enum: userRoles },
+    avatarUrl: { type: ["string", "null"] }
   }
 } as const;
 

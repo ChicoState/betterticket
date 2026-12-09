@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { ticketPath } from "../tickets/ticket-api.js";
+import { AuthorIdentity } from "../profiles/AuthorIdentity.js";
 import { formatCreatedAt, formatStatus } from "../tickets/ticket-format.js";
 import {
   getTicketUpdateDetails,
@@ -78,6 +79,12 @@ export function TicketUpdateCard({
                 {formatCreatedAt(ticket.latestActivityAt)}
               </time>
             </p>
+            {ticket.createdByName !== undefined ? (
+              <p className="ticket-meta">
+                Created by{" "}
+                <AuthorIdentity name={ticket.createdByName} profile={ticket.createdByProfile} />
+              </p>
+            ) : null}
           </div>
           <div className="ticket-update-state">
             <span className="status-badge">{formatStatus(ticket.status)}</span>
@@ -160,7 +167,13 @@ function TicketUpdateDetailContent({ detail, retry }: { detail: DetailState; ret
             {details.solutions.map((solution) => (
               <li key={solution.id}>
                 <p>{solution.body}</p>
-                <p className="ticket-meta">Suggested by {solution.createdByName ?? "Anonymous"}</p>
+                <p className="ticket-meta">
+                  Suggested by{" "}
+                  <AuthorIdentity
+                    name={solution.createdByName}
+                    profile={solution.createdByProfile}
+                  />
+                </p>
                 <time dateTime={solution.createdAt}>{formatCreatedAt(solution.createdAt)}</time>
               </li>
             ))}

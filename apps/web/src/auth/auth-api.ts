@@ -3,6 +3,7 @@ export interface AuthenticatedUser {
   name: string;
   username: string;
   role: "USER" | "TECHNICIAN";
+  avatarUrl?: string | null;
 }
 
 export interface LoginInput {
@@ -26,7 +27,8 @@ function isAuthenticatedUser(value: unknown): value is AuthenticatedUser {
     typeof user.id === "string" &&
     typeof user.name === "string" &&
     typeof user.username === "string" &&
-    (user.role === "USER" || user.role === "TECHNICIAN")
+    (user.role === "USER" || user.role === "TECHNICIAN") &&
+    (user.avatarUrl === undefined || typeof user.avatarUrl === "string" || user.avatarUrl === null)
   );
 }
 

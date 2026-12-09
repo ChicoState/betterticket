@@ -103,8 +103,8 @@ describe("TicketReplies", () => {
       "datetime",
       firstReply.createdAt
     );
-    expect(within(replies[0]!).getByText(/Comment by Anonymous/)).toBeInTheDocument();
-    expect(within(replies[1]!).getByText(/Comment by Uma User/)).toBeInTheDocument();
+    expect(within(replies[0]!).getByText(/Comment by/)).toHaveTextContent("Comment by Anonymous");
+    expect(within(replies[1]!).getByText(/Comment by/)).toHaveTextContent("Comment by Uma User");
   });
 
   it("shows empty states with the reply form when there are no replies", async () => {
@@ -143,7 +143,9 @@ describe("TicketReplies", () => {
       )
     ).toEqual(["Reinstall driver", "Update firmware", "Restart the spooler"]);
     expect(within(topLevel[0]!).getByText("Endorsed by IT")).toBeInTheDocument();
-    expect(within(topLevel[0]!).getByText(/Suggested by Terry Technician/)).toBeInTheDocument();
+    expect(within(topLevel[0]!).getByText(/Suggested by/)).toHaveTextContent(
+      "Suggested by Terry Technician"
+    );
     expect(within(topLevel[0]!).getByText(/Endorsed by Technician 2/)).toBeInTheDocument();
     expect(within(topLevel[0]!).getByText("Notes for Reinstall driver")).toBeInTheDocument();
     expect(within(topLevel[2]!).queryByText("Endorsed by IT")).not.toBeInTheDocument();

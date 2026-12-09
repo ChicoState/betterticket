@@ -73,7 +73,11 @@ export function AccountMenu({ session, onLogout }: AccountMenuProps) {
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >
-        <ProfileIcon />
+        {isAuthenticated && session.user.avatarUrl ? (
+          <img className="account-avatar" src={session.user.avatarUrl} alt="" />
+        ) : (
+          <ProfileIcon />
+        )}
         <span aria-hidden="true" className="account-status-label">
           {isAuthenticated ? session.user.name : "Anonymous"}
         </span>
@@ -96,6 +100,11 @@ export function AccountMenu({ session, onLogout }: AccountMenuProps) {
               <strong>Anonymous</strong>
             )}
           </div>
+          {isAuthenticated ? (
+            <a className="account-menu-item" href="/profile">
+              Edit profile
+            </a>
+          ) : null}
           {isAuthenticated ? (
             <a className="account-menu-item" href="/history">
               Ticket history

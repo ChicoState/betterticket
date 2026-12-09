@@ -1,5 +1,6 @@
 import type {
   CreateTicketInput,
+  PublicSolution,
   ReplyKind,
   TicketPriority,
   TicketReplyStatus,
@@ -123,6 +124,7 @@ export type SetTicketVoteResult =
   { type: "updated"; vote: VoteState } | { type: "ticket-not-found" };
 
 export interface TicketRepository {
+  searchPublicSolutions(query: string, limit: number): Promise<PublicSolution[]>;
   create(
     input: CreateTicketInput,
     creator?: TicketCreator | null,

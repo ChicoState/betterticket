@@ -81,6 +81,7 @@ const unusedTicketRepository: TicketRepository = {
   listRecentReplies: async (): Promise<ReplyRecord[]> => {
     throw new Error("not used");
   },
+  searchPublicSolutions: async () => [],
   listTicketVotes: async () => {
     throw new Error("not used");
   },

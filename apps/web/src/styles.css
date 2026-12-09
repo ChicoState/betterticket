@@ -862,6 +862,59 @@ main {
   list-style: none;
 }
 
+.common-question-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.common-questions-page > .field {
+  max-width: 38rem;
+  margin-bottom: 1.25rem;
+}
+
+.common-question-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.common-question {
+  border: 1px solid #d6dcda;
+  background: #ffffff;
+  border-radius: 0.75rem;
+  padding: 0.875rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.common-question summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.common-question > p {
+  margin-block: 0.75rem;
+}
+
+.related-solutions {
+  margin-block: 1rem;
+}
+
+.related-solutions > .submit-button {
+  margin-top: 1rem;
+}
+
+.related-solutions h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
 .ticket-card {
   border-left: 0.25rem solid #0b5967;
   background: #ffffff;
@@ -1723,6 +1776,20 @@ footer p {
 
   h1 {
     font-size: clamp(2.75rem, 14vw, 4.5rem);
+  }
+}
+
+@media (max-width: 34rem) {
+  .header-actions {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin: 0 1rem 0.75rem;
+  }
+
+  .site-nav {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0;
   }
 }
 

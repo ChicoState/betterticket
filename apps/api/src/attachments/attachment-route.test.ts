@@ -14,7 +14,7 @@ import type {
   TicketRepository
 } from "../tickets/ticket-repository.js";
 import type { AttachmentStorage } from "./attachment-storage.js";
-import { PublicSolution } from "../tickets/ticket-contract.js";
+// import { PublicSolution } from "../tickets/ticket-contract.js";
 
 const ticketId = "cc04d84c-9aee-4d35-8af3-999d861aaed6";
 const attachmentId = "18b3475e-d17a-4bb0-8c7b-f287a4d79130";
@@ -131,10 +131,10 @@ class FakeAttachmentStorage implements AttachmentStorage {
     const stored = this.stored.get(objectKey);
     return stored
       ? {
-          body: Readable.from(stored.body),
-          contentLength: stored.body.length,
-          contentType: stored.contentType
-        }
+        body: Readable.from(stored.body),
+        contentLength: stored.body.length,
+        contentType: stored.contentType
+      }
       : null;
   }
 

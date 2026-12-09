@@ -92,6 +92,100 @@ describe("PostgresTicketUpdateRepository", () => {
     );
   });
 
+  it("excludes the owner's replies while retaining technician activity", async () => {
+    const owner = await insertUser("owner");
+    const technician = await insertUser("tech", "TECHNICIAN");
+    const ticket = await ticketRepository.create(
+      { title: "Printer", description: "Offline.", setup: "Library" },
+      owner
+    );
+    const ownerActivityAt = new Date(ticket.createdAt.getTime() + 1_000);
+    const technicianActivityAt = new Date(ticket.createdAt.getTime() + 2_000);
+
+    await database.insert(ticketReplies).values([
+      {
+        ticketId: ticket.id,
+        kind: "SOLUTION",
+        body: "Owner solution.",
+        creatorUserId: owner.id,
+        createdAt: ownerActivityAt
+      },
+      {
+        ticketId: ticket.id,
+        kind: "COMMENT",
+        body: "Owner comment.",
+        creatorUserId: owner.id,
+        createdAt: ownerActivityAt
+      },
+      {
+        ticketId: ticket.id,
+        kind: "SOLUTION",
+        body: "Technician solution.",
+        creatorUserId: technician.id,
+        createdAt: technicianActivityAt
+      },
+      {
+        ticketId: ticket.id,
+        kind: "COMMENT",
+        body: "Technician comment.",
+        creatorUserId: technician.id,
+        createdAt: technicianActivityAt
+      }
+    ]);
+
+    const listed = await updateRepository.listActive(owner.id, { limit: 20 });
+    expect(listed.updates[0]).toMatchObject({
+      newSolutionCount: 1,
+      newCommentCount: 1,
+      latestActivityAt: technicianActivityAt
+    });
+
+    const details = await updateRepository.getDetails(owner.id, ticket.id);
+    expect(details).toMatchObject({
+      solutions: [{ body: "Technician solution.", createdByName: "tech" }],
+      newCommentCount: 1,
+      seenThrough: technicianActivityAt
+    });
+  });
+
+  it("does not treat owner-only replies as ticket updates", async () => {
+    const owner = await insertUser("owner");
+    const ticket = await ticketRepository.create(
+      { title: "Laptop", description: "Won't boot.", setup: "Desk" },
+      owner
+    );
+    await database.insert(ticketReplies).values([
+      {
+        ticketId: ticket.id,
+        kind: "SOLUTION",
+        body: "Owner solution.",
+        creatorUserId: owner.id,
+        createdAt: new Date(ticket.createdAt.getTime() + 1_000)
+      },
+      {
+        ticketId: ticket.id,
+        kind: "COMMENT",
+        body: "Owner comment.",
+        creatorUserId: owner.id,
+        createdAt: new Date(ticket.createdAt.getTime() + 2_000)
+      }
+    ]);
+
+    const listed = await updateRepository.listActive(owner.id, { limit: 20 });
+    expect(listed.updates[0]).toMatchObject({
+      newSolutionCount: 0,
+      newCommentCount: 0,
+      hasStatusChange: false,
+      latestActivityAt: ticket.createdAt
+    });
+    expect(await updateRepository.getDetails(owner.id, ticket.id)).toMatchObject({
+      solutions: [],
+      statusChange: null,
+      newCommentCount: 0,
+      seenThrough: null
+    });
+  });
+
   it("reflects priority edits in history and updates without altering reply ownership or activity", async () => {
     const owner = await insertUser("priority-owner");
     const technician = await insertUser("priority-tech", "TECHNICIAN");

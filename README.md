@@ -90,6 +90,12 @@ page. See [the ticket history spec](docs/specs/ticket-history.md).
 
 ## Ticket search
 
+On either the **All Tickets** or **Popular** tab, use the **Status** menu to choose **Open tickets** for open, under-review and in-progress issues, or
+**Closed tickets** for resolved and completed issues. **All tickets** clears the filter.
+Switching tabs preserves the filter and search text. The page URL records all three selections. For example,
+`GET /api/tickets?status=closed&q=printer&sort=votes` searches accessible closed tickets.
+Closing replies alone does not resolve an issue.
+
 The ticket list at `/tickets` has a search form, and the new-ticket form at `/new` has an "Already solved?" sidebar that shows tickets similar to the title being typed and lets visitors search without leaving the form. `GET /api/tickets` accepts optional `q` (up to 200 characters), `match` (`all` or `any`), and `limit` (1–100) query parameters. A search matches words, ignoring case, punctuation, and small misspellings (through the `pg_trgm` extension enabled by a migration), in a ticket's title, description, setup, additional information, and reply bodies; `match=all` requires every word, and `match=any` returns similar tickets ranked by how many words they share. Search only returns tickets the viewer could already see. See [the feature spec](docs/specs/ticket-search.md) and [ADR-015](docs/decisions/015-ticket-search.md).
 
 The `/tickets` page has **All Tickets** and **Popular** tabs. All Tickets keeps the existing sort choices. Popular shows tickets with a positive net score from votes cast or changed in the last 7 days, highest score first. Open `/tickets?view=popular` to share the view. `GET /api/tickets?sort=popular` provides the same ranking, subject to visibility and search filters. Votes from before this feature have no change timestamp and do not count until changed. See [the voting spec](docs/specs/reply-voting.md).

@@ -31,7 +31,8 @@ import {
   type PublicSolution,
   type ReplyKind,
   type TicketPriority,
-  type TicketStatus
+  type TicketStatus,
+  type TicketStatusFilter
 } from "../tickets/ticket-contract.js";
 import type {
   AssignmentResult,
@@ -203,7 +204,8 @@ export class PostgresTicketRepository implements TicketRepository {
     limit: number,
     viewer: TicketViewer | null = null,
     sort: TicketSort = "votes",
-    search?: TicketSearch
+    search?: TicketSearch,
+    status?: TicketStatusFilter
   ): Promise<TicketRecord[]> {
     const visibilityFilter =
       viewer?.role === "TECHNICIAN"
@@ -219,6 +221,12 @@ export class PostgresTicketRepository implements TicketRepository {
               and(eq(tickets.visibility, "PRIVATE"), eq(tickets.creatorUserId, viewer.id))
             )
           : eq(tickets.visibility, "PUBLIC");
+    const statusFilter = status
+      ? inArray(
+          tickets.status,
+          status === "open" ? ["OPEN", "UNDER_REVIEW", "IN_PROGRESS"] : ["RESOLVED", "COMPLETED"]
+        )
+      : undefined;
     const terms = (search?.terms ?? []).map((term) => this.searchTerm(term));
     if (search && terms.length === 0) {
       return [];
@@ -263,6 +271,7 @@ export class PostgresTicketRepository implements TicketRepository {
       .where(
         and(
           visibilityFilter,
+          statusFilter,
           searchFilter,
           sort === "popular" && search?.match !== "any" ? sql`${recentScore} > 0` : undefined
         )

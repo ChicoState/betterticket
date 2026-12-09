@@ -102,9 +102,16 @@ describe("updateTicketPriority", () => {
 });
 
 describe("ticketListUrl", () => {
+  it("combines progress filtering with search and sorting", () => {
+    expect(ticketListUrl("priority", { query: "printer", status: "closed" })).toBe(
+      "/api/tickets?sort=priority&q=printer&status=closed"
+    );
+  });
+
   it("requests popular sorting", () => {
     expect(ticketListUrl("popular")).toBe("/api/tickets?sort=popular");
   });
+
   it("omits default values", () => {
     expect(ticketListUrl()).toBe("/api/tickets");
     expect(ticketListUrl("votes", { query: "   ", match: "any" })).toBe("/api/tickets");

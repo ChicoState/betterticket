@@ -1154,6 +1154,7 @@ main {
 
 .ticket-sort-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: end;
   gap: 0.65rem;

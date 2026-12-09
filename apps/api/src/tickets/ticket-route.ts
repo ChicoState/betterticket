@@ -502,7 +502,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
           request.query.limit ?? ticketListLimit,
           viewer,
           request.query.sort,
-          ...(search ? [search] : [])
+          search ?? undefined,
+          request.query.status
         )
       ).filter((ticket) => canAccessTicket(ticket, viewer));
       const states = await ticketRepository.listTicketVotes(

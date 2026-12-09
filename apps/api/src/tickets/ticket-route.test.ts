@@ -13,7 +13,8 @@ import {
   ticketStatuses,
   type PublicSolution,
   type ReplyKind,
-  type TicketStatus
+  type TicketStatus,
+  type TicketStatusFilter
 } from "./ticket-contract.js";
 import type { AuthenticatedUser, UserRole } from "../auth/auth-contract.js";
 import type { AuthRepository, CreatedSession } from "../auth/auth-repository.js";
@@ -102,6 +103,7 @@ class FakeTicketRepository implements TicketRepository {
   readonly listSorts: Array<"votes" | "newest" | "priority" | "popular" | undefined> = [];
   readonly historyRequests: Array<{ userId: string; limit: number }> = [];
   readonly listViewers: Array<"USER" | "TECHNICIAN" | null> = [];
+  readonly listStatuses: Array<TicketStatusFilter | undefined> = [];
   readonly listSearches: Array<TicketSearch | undefined> = [];
   readonly createdReplies: Array<{
     ticketId: string;
@@ -156,12 +158,14 @@ class FakeTicketRepository implements TicketRepository {
     limit: number,
     _viewer?: { id: string; role: "USER" | "TECHNICIAN" } | null,
     sort?: "votes" | "newest" | "priority" | "popular",
-    search?: TicketSearch
+    search?: TicketSearch,
+    status?: TicketStatusFilter
   ): Promise<TicketRecord[]> {
     this.listLimits.push(limit);
     this.listSorts.push(sort);
     this.listViewers.push(_viewer ? _viewer.role : null);
     this.listSearches.push(search);
+    this.listStatuses.push(status);
 
     return this.stored;
   }
@@ -1010,6 +1014,16 @@ describe("GET /api/tickets", () => {
 
     expect(response.statusCode).toBe(200);
     expect(repository.listSorts).toEqual(["popular"]);
+
+    const filtered = await app.inject({
+      method: "GET",
+      url: "/api/tickets?sort=popular&q=printer&status=closed&limit=1"
+    });
+    expect(filtered.statusCode).toBe(200);
+    expect(repository.listSorts.at(-1)).toBe("popular");
+    expect(repository.listStatuses.at(-1)).toBe("closed");
+    expect(repository.listSearches.at(-1)).toEqual({ terms: ["printer"], match: "all" });
+    expect(repository.listLimits.at(-1)).toBe(1);
   });
 
   it("ignores unknown list query parameters and rejects unknown sort values", async () => {
@@ -1072,6 +1086,26 @@ describe("GET /api/tickets", () => {
       expect(repository.listViewers).toEqual(["TECHNICIAN"]);
     });
 
+    it.each(["open", "closed"])(
+      "forwards status=%s with search, sort and limit",
+      async (status) => {
+        const { app, repository } = buildSearchApp();
+        const list = vi.spyOn(repository, "listRecent");
+        const response = await app.inject({
+          method: "GET",
+          url: `/api/tickets?q=printer&sort=newest&limit=1&status=${status}`
+        });
+        expect(response.statusCode).toBe(200);
+        expect(list).toHaveBeenCalledWith(
+          1,
+          null,
+          "newest",
+          { terms: ["printer"], match: "all" },
+          status
+        );
+      }
+    );
+
     it("passes a similar-ticket search and a smaller limit", async () => {
       const { app, repository } = buildSearchApp();
 
@@ -1099,6 +1133,8 @@ describe("GET /api/tickets", () => {
     it.each([
       ["a query longer than 200 characters", `q=${"a".repeat(201)}`],
       ["an unknown match mode", "q=printer&match=fuzzy"],
+      ["an unknown status category", "status=resolved"],
+      ["an empty status", "status="],
       ["a limit of zero", "limit=0"],
       ["a limit above the maximum", "limit=101"],
       ["a limit that is not a number", "limit=many"]

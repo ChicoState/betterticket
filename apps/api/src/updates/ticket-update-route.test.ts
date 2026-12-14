@@ -23,7 +23,8 @@ const authRepository: AuthRepository = {
   findUserBySession: async (token) => (token === "owner-session" ? owner : null),
   deleteSession: vi.fn(),
   createUser: vi.fn(),
-  setUserRole: vi.fn()
+  setUserRole: vi.fn(),
+  listTechnicians: vi.fn()
 };
 
 const ticketRepository = {} as TicketRepository;

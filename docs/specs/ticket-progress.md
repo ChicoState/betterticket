@@ -35,6 +35,9 @@ Status changes may move only to the next adjacent stage in the lifecycle. Skippe
 backward transitions, and changes from `COMPLETED` are rejected. Setting the current status again
 is an idempotent success and does not change `updatedAt`.
 
+> **Amended by ADR-021:** technicians may also move a ticket back one adjacent stage, except from
+> `COMPLETED`. Skipped stages remain rejected in both directions.
+
 > **Amended by ADR-010:** technicians may advance a ticket only as far as `RESOLVED`.
 > `RESOLVED → COMPLETED` is reserved for the ticket owner's confirmation, and each status change
 > notifies the ticket creator. See `docs/specs/ticket-status-notifications.md`.

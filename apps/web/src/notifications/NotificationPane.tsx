@@ -5,6 +5,7 @@ import { formatCreatedAt, formatStatus } from "../tickets/ticket-format.js";
 import {
   getNotifications,
   markNotificationsRead,
+  type Notification,
   type NotificationList
 } from "./notification-api.js";
 
@@ -128,9 +129,7 @@ export function NotificationPane() {
                 >
                   <a href={ticketPath(notification.ticketId)}>
                     {notification.readAt ? null : <span className="notification-new">New: </span>}
-                    <strong>{notification.ticketTitle}</strong> moved from{" "}
-                    {formatStatus(notification.previousStatus)} to{" "}
-                    {formatStatus(notification.newStatus)}
+                    <NotificationMessage notification={notification} />
                   </a>
                   <time dateTime={notification.createdAt}>
                     {formatCreatedAt(notification.createdAt)}
@@ -140,7 +139,8 @@ export function NotificationPane() {
             </ul>
           ) : list ? (
             <p className="notification-empty">
-              You&apos;ll see updates here when a technician changes the status of your tickets.
+              You&apos;ll see updates here when your tickets change status or a ticket is assigned
+              to you.
             </p>
           ) : hasError ? null : (
             <p className="notification-empty" role="status">
@@ -151,4 +151,22 @@ export function NotificationPane() {
       ) : null}
     </div>
   );
+}
+
+function NotificationMessage({ notification }: { notification: Notification }) {
+  const title = <strong>{notification.ticketTitle}</strong>;
+
+  switch (notification.type) {
+    case "ASSIGNED":
+      return <>You were assigned to {title}</>;
+    case "UNASSIGNED":
+      return <>You are no longer assigned to {title}</>;
+    case "STATUS_CHANGE":
+      return (
+        <>
+          {title} moved from {formatStatus(notification.previousStatus)} to{" "}
+          {formatStatus(notification.newStatus)}
+        </>
+      );
+  }
 }

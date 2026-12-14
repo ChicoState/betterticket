@@ -63,6 +63,10 @@ class FakeAuthRepository implements AuthRepository {
 
     return { ...technician, role };
   }
+
+  async listTechnicians() {
+    return [];
+  }
 }
 
 const unusedTicketRepository: TicketRepository = {

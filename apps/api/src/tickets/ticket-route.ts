@@ -109,6 +109,9 @@ function toTicket(ticket: TicketRecord, viewer: TicketViewer | null): Ticket {
     visibility: ticket.visibility,
     canReply: canAccessTicket(ticket, viewer) && ticket.replyStatus !== "CLOSED",
     assignedTechnicianId: ticket.assignedTechnicianId,
+    assignedTechnicianName: ticket.assignedTechnicianId
+      ? (ticket.assignedTechnicianName ?? null)
+      : null,
     createdByName: ticket.createdByName,
     ...(ticket.createdByProfile === undefined ? {} : { createdByProfile: ticket.createdByProfile }),
     createdAt: ticket.createdAt.toISOString(),
@@ -957,7 +960,8 @@ export const ticketRoutes: FastifyPluginAsync<TicketRoutesOptions> = async (
 
       const result = await ticketRepository.assignTechnician(
         request.params.ticketId,
-        request.body.assignedTechnicianId
+        request.body.assignedTechnicianId,
+        access.user.id
       );
 
       if (result.type === "ticket-not-found") {

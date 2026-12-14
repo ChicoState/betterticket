@@ -1046,7 +1046,7 @@ describe("PostgresTicketRepository", () => {
     expect(finalTicket?.updatedAt.getTime()).toBeGreaterThan(initialUpdatedAt.getTime());
   });
 
-  it("rejects skipped, backward, completion, and terminal transitions", async () => {
+  it("rejects skipped, completion, and terminal transitions", async () => {
     const repository = new PostgresTicketRepository(database);
     const ticket = await repository.create({
       title: "Laptop will not start",
@@ -1061,7 +1061,7 @@ describe("PostgresTicketRepository", () => {
       type: "updated",
       ticket: { status: "UNDER_REVIEW" }
     });
-    expect(await repository.updateStatus(ticket.id, "OPEN", actorId)).toEqual({
+    expect(await repository.updateStatus(ticket.id, "RESOLVED", actorId)).toEqual({
       type: "invalid-transition"
     });
 
@@ -1079,6 +1079,40 @@ describe("PostgresTicketRepository", () => {
     expect(await repository.updateStatus(ticket.id, "RESOLVED", actorId)).toEqual({
       type: "invalid-transition"
     });
+  });
+
+  it("moves a ticket back one stage and notifies its creator", async () => {
+    const [owner] = await database
+      .insert(users)
+      .values({ name: "Owner", username: "back.owner", passwordHash: "not-used", role: "USER" })
+      .returning();
+    const repository = new PostgresTicketRepository(database);
+    const ticket = await repository.create(
+      {
+        title: "Laptop will not start",
+        description: "The power light flashes once.",
+        setup: "Framework Laptop 13, Fedora 42"
+      },
+      owner!
+    );
+    await database.update(tickets).set({ status: "RESOLVED" }).where(eq(tickets.id, ticket.id));
+
+    expect(await repository.updateStatus(ticket.id, "UNDER_REVIEW", actorId)).toEqual({
+      type: "invalid-transition"
+    });
+    expect(await repository.updateStatus(ticket.id, "IN_PROGRESS", actorId)).toMatchObject({
+      type: "updated",
+      ticket: { status: "IN_PROGRESS" }
+    });
+    expect(
+      await database.select().from(notifications).where(eq(notifications.ticketId, ticket.id))
+    ).toEqual([
+      expect.objectContaining({
+        userId: owner!.id,
+        previousStatus: "RESOLVED",
+        newStatus: "IN_PROGRESS"
+      })
+    ]);
   });
 
   it("treats the current status as idempotent without changing updatedAt", async () => {
@@ -1512,22 +1546,49 @@ describe("PostgresTicketRepository", () => {
       firstTechnician!
     );
 
-    const assigned = await repository.assignTechnician(created.id, firstTechnician!.id);
-    const reassigned = await repository.assignTechnician(created.id, secondTechnician!.id);
-    const unassigned = await repository.assignTechnician(created.id, null);
+    const assigned = await repository.assignTechnician(
+      created.id,
+      firstTechnician!.id,
+      firstTechnician!.id
+    );
+    const reassigned = await repository.assignTechnician(
+      created.id,
+      secondTechnician!.id,
+      firstTechnician!.id
+    );
+    const reassignedReads = [
+      await repository.findById(created.id),
+      ...(await repository.listRecent(10))
+    ];
+    const unassigned = await repository.assignTechnician(created.id, null, firstTechnician!.id);
 
+    expect(created.assignedTechnicianName).toBeNull();
     expect(assigned).toMatchObject({
       type: "updated",
-      ticket: { assignedTechnicianId: firstTechnician!.id, status: "OPEN" }
+      ticket: {
+        assignedTechnicianId: firstTechnician!.id,
+        assignedTechnicianName: "First Technician",
+        status: "OPEN"
+      }
     });
     expect(reassigned).toMatchObject({
       type: "updated",
-      ticket: { assignedTechnicianId: secondTechnician!.id, status: "OPEN" }
+      ticket: {
+        assignedTechnicianId: secondTechnician!.id,
+        assignedTechnicianName: "Second Technician",
+        createdByName: "First Technician",
+        status: "OPEN"
+      }
     });
+    expect(reassignedReads).toEqual([
+      expect.objectContaining({ id: created.id, assignedTechnicianName: "Second Technician" }),
+      expect.objectContaining({ id: created.id, assignedTechnicianName: "Second Technician" })
+    ]);
     expect(unassigned).toMatchObject({
       type: "updated",
       ticket: {
         assignedTechnicianId: null,
+        assignedTechnicianName: null,
         createdByName: "First Technician",
         status: "OPEN"
       }
@@ -1551,7 +1612,7 @@ describe("PostgresTicketRepository", () => {
       setup: "Framework Laptop 13, Fedora 42"
     });
 
-    const result = await repository.assignTechnician(created.id, regularUser!.id);
+    const result = await repository.assignTechnician(created.id, regularUser!.id, actorId);
 
     expect(result).toEqual({ type: "invalid-technician" });
   });
@@ -1559,9 +1620,125 @@ describe("PostgresTicketRepository", () => {
   it("reports an unknown ticket", async () => {
     const repository = new PostgresTicketRepository(database);
 
-    const result = await repository.assignTechnician("cc04d84c-9aee-4d35-8af3-999d861aaed6", null);
+    const result = await repository.assignTechnician(
+      "cc04d84c-9aee-4d35-8af3-999d861aaed6",
+      null,
+      actorId
+    );
 
     expect(result).toEqual({ type: "ticket-not-found" });
+  });
+
+  describe("assignment notifications", () => {
+    async function setUp() {
+      const [ana, ben, cal] = await database
+        .insert(users)
+        .values(
+          ["Ana", "Ben", "Cal"].map((name) => ({
+            name: `${name} Technician`,
+            username: name.toLowerCase(),
+            passwordHash: "not-used",
+            role: "TECHNICIAN" as const
+          }))
+        )
+        .returning();
+      const repository = new PostgresTicketRepository(database);
+      const ticket = await repository.create({
+        title: "Printer offline",
+        description: "The lab printer is offline.",
+        setup: "Lab printer"
+      });
+      return { ana: ana!, ben: ben!, cal: cal!, repository, ticket };
+    }
+
+    async function assignmentNotifications() {
+      const rows = await database
+        .select({
+          userId: notifications.userId,
+          ticketId: notifications.ticketId,
+          type: notifications.type,
+          previousStatus: notifications.previousStatus,
+          newStatus: notifications.newStatus
+        })
+        .from(notifications)
+        .orderBy(asc(notifications.createdAt), asc(notifications.type));
+      return rows;
+    }
+
+    it("notifies the new assignee but not a technician who assigns themselves", async () => {
+      const { ana, ben, repository, ticket } = await setUp();
+
+      await repository.assignTechnician(ticket.id, ben.id, ana.id);
+      await repository.assignTechnician(ticket.id, ben.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([
+        {
+          userId: ben.id,
+          ticketId: ticket.id,
+          type: "ASSIGNED",
+          previousStatus: null,
+          newStatus: null
+        }
+      ]);
+    });
+
+    it("notifies both the previous and the new assignee on reassignment", async () => {
+      const { ana, ben, cal, repository, ticket } = await setUp();
+      await repository.assignTechnician(ticket.id, ben.id, ben.id);
+
+      await repository.assignTechnician(ticket.id, cal.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ userId: ben.id, type: "UNASSIGNED" }),
+          expect.objectContaining({ userId: cal.id, type: "ASSIGNED" })
+        ])
+      );
+      expect(await assignmentNotifications()).toHaveLength(2);
+    });
+
+    it("notifies only the previous assignee when someone takes the ticket or unassigns it", async () => {
+      const { ana, ben, cal, repository, ticket } = await setUp();
+      await repository.assignTechnician(ticket.id, ben.id, ben.id);
+
+      await repository.assignTechnician(ticket.id, cal.id, cal.id);
+      await repository.assignTechnician(ticket.id, null, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([
+        expect.objectContaining({ userId: ben.id, type: "UNASSIGNED" }),
+        expect.objectContaining({ userId: cal.id, type: "UNASSIGNED" })
+      ]);
+    });
+
+    it("writes no notification for a rejected assignment", async () => {
+      const { ana, repository, ticket } = await setUp();
+      const [regularUser] = await database
+        .insert(users)
+        .values({ name: "Uma User", username: "uma", passwordHash: "not-used", role: "USER" })
+        .returning();
+
+      await repository.assignTechnician(ticket.id, regularUser!.id, ana.id);
+      await repository.assignTechnician("cc04d84c-9aee-4d35-8af3-999d861aaed6", ana.id, ana.id);
+
+      expect(await assignmentNotifications()).toEqual([]);
+    });
+
+    it("rejects assignment notifications with statuses and status changes without them", async () => {
+      const { ana, ticket } = await setUp();
+
+      await expect(
+        database.insert(notifications).values({
+          userId: ana.id,
+          ticketId: ticket.id,
+          type: "ASSIGNED",
+          previousStatus: "OPEN",
+          newStatus: "UNDER_REVIEW"
+        })
+      ).rejects.toThrow();
+      await expect(
+        database.insert(notifications).values({ userId: ana.id, ticketId: ticket.id })
+      ).rejects.toThrow();
+    });
   });
   it("persists account votes, switches/removes them, and keeps viewer state private", async () => {
     const repository = new PostgresTicketRepository(database);

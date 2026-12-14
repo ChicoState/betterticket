@@ -13,7 +13,7 @@ import {
   type SQL
 } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 import {
   notifications,
@@ -64,6 +64,17 @@ import type { TicketReplyStatus } from "../tickets/ticket-contract.js";
 import { publicProfileSql } from "../profiles/public-profile-sql.js";
 import type { PublicProfile } from "../profiles/profile-contract.js";
 
+/** A second join on users, for the name of the ticket's assigned technician. */
+const assignedTechnicians = alias(users, "assigned_technician");
+
+/** Every ticket column plus the creator's name and public profile and the assigned technician's name. */
+const ticketWithNamesColumns = {
+  ...getTableColumns(tickets),
+  creatorName: users.name,
+  creatorProfile: publicProfileSql,
+  assignedTechnicianName: assignedTechnicians.name
+};
+
 type Executor = Pick<NodePgDatabase, "select" | "insert" | "update" | "delete">;
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 
@@ -112,6 +123,7 @@ export class PostgresTicketRepository implements TicketRepository {
       return {
         ...ticket,
         createdByName: input.postAnonymously ? null : (creator?.name ?? null),
+        assignedTechnicianName: null,
         createdByProfile:
           input.postAnonymously || !creator
             ? null
@@ -261,13 +273,10 @@ export class PostgresTicketRepository implements TicketRepository {
         ? [relevance, ...newestFirst]
         : [relevance, ...sortOrder];
     const results = await this.database
-      .select({
-        ...getTableColumns(tickets),
-        creatorName: users.name,
-        creatorProfile: publicProfileSql
-      })
+      .select(ticketWithNamesColumns)
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
+      .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
       .where(
         and(
           visibilityFilter,
@@ -284,13 +293,10 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async listByCreator(creatorUserId: string, limit: number): Promise<TicketRecord[]> {
     const results = await this.database
-      .select({
-        ...getTableColumns(tickets),
-        creatorName: users.name,
-        creatorProfile: publicProfileSql
-      })
+      .select(ticketWithNamesColumns)
       .from(tickets)
       .leftJoin(users, eq(tickets.creatorUserId, users.id))
+      .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
       .where(eq(tickets.creatorUserId, creatorUserId))
       .orderBy(desc(tickets.createdAt), desc(tickets.id))
       .limit(limit);
@@ -634,27 +640,59 @@ export class PostgresTicketRepository implements TicketRepository {
 
   async assignTechnician(
     ticketId: string,
-    assignedTechnicianId: string | null
+    assignedTechnicianId: string | null,
+    actorUserId: string
   ): Promise<AssignmentResult> {
-    if (assignedTechnicianId) {
-      const [technician] = await this.database
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.id, assignedTechnicianId), eq(users.role, "TECHNICIAN")));
+    const outcome = await this.database.transaction(async (transaction) => {
+      if (assignedTechnicianId) {
+        const [technician] = await transaction
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, assignedTechnicianId), eq(users.role, "TECHNICIAN")));
 
-      if (!technician) {
-        return { type: "invalid-technician" };
+        if (!technician) {
+          return { type: "invalid-technician" } as const;
+        }
       }
-    }
 
-    const [ticket] = await this.database
-      .update(tickets)
-      .set({ assignedTechnicianId, updatedAt: new Date() })
-      .where(eq(tickets.id, ticketId))
-      .returning();
+      // Lock the row so concurrent reassignments each see the assignee they replace.
+      const [existing] = await transaction
+        .select({ assignedTechnicianId: tickets.assignedTechnicianId })
+        .from(tickets)
+        .where(eq(tickets.id, ticketId))
+        .for("update");
 
-    if (!ticket) {
-      return { type: "ticket-not-found" };
+      if (!existing) {
+        return { type: "ticket-not-found" } as const;
+      }
+
+      await transaction
+        .update(tickets)
+        .set({ assignedTechnicianId, updatedAt: new Date() })
+        .where(eq(tickets.id, ticketId));
+
+      const previousTechnicianId = existing.assignedTechnicianId;
+      if (previousTechnicianId !== assignedTechnicianId) {
+        const recipients = [
+          { userId: assignedTechnicianId, type: "ASSIGNED" as const },
+          { userId: previousTechnicianId, type: "UNASSIGNED" as const }
+        ].filter(
+          (recipient): recipient is { userId: string; type: "ASSIGNED" | "UNASSIGNED" } =>
+            recipient.userId !== null && recipient.userId !== actorUserId
+        );
+
+        if (recipients.length > 0) {
+          await transaction
+            .insert(notifications)
+            .values(recipients.map((recipient) => ({ ...recipient, ticketId })));
+        }
+      }
+
+      return { type: "updated" } as const;
+    });
+
+    if (outcome.type !== "updated") {
+      return outcome;
     }
 
     const updatedTicket = await this.findById(ticketId);
@@ -778,13 +816,10 @@ function escapeLikePattern(term: string): string {
 
 async function findTicket(executor: Executor, id: string): Promise<TicketRecord | null> {
   const [ticket] = await executor
-    .select({
-      ...getTableColumns(tickets),
-      creatorName: users.name,
-      creatorProfile: publicProfileSql
-    })
+    .select(ticketWithNamesColumns)
     .from(tickets)
     .leftJoin(users, eq(tickets.creatorUserId, users.id))
+    .leftJoin(assignedTechnicians, eq(tickets.assignedTechnicianId, assignedTechnicians.id))
     .where(eq(tickets.id, id))
     .limit(1);
 
@@ -870,6 +905,7 @@ async function withEndorsements(
 function toTicketRecord(
   ticket: typeof tickets.$inferSelect & {
     creatorName: string | null;
+    assignedTechnicianName: string | null;
     creatorProfile: PublicProfile | null;
   }
 ): TicketRecord {

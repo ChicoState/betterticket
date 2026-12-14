@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 
 import { createDatabase } from "./client.js";
 import { ExampleDataConflictError, exampleUsers, loadExampleData } from "./example-data.js";
@@ -49,6 +50,12 @@ describe("example data", () => {
     expect(replies.some((reply) => reply.creatorUserId === null)).toBe(true);
     expect((await database.select().from(replyEndorsements)).length).toBeGreaterThan(0);
     expect((await database.select().from(notifications)).length).toBeGreaterThan(0);
+    expect(
+      await database
+        .select({ type: notifications.type })
+        .from(notifications)
+        .where(eq(notifications.type, "ASSIGNED"))
+    ).not.toHaveLength(0);
     expect(await database.select().from(notificationSettings)).toEqual([
       expect.objectContaining({ email: "alice@example.com", emailEnabled: true })
     ]);

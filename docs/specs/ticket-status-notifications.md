@@ -29,8 +29,10 @@ endpoint and stops technicians at `RESOLVED`.
 - `PATCH /api/tickets/:ticketId/status` accepts `{ "status": TicketStatus }` and returns the
   updated ticket.
 - It returns `401` without a valid session, `403` for non-technicians, `404` for an unknown ticket,
-  and `400 INVALID_STATUS_TRANSITION` for a skipped, backward, or `COMPLETED` change.
-- Transitions advance one adjacent stage along `OPEN → UNDER_REVIEW → IN_PROGRESS → RESOLVED`. A
+  and `400 INVALID_STATUS_TRANSITION` for a skipped stage, a move to `COMPLETED`, or any change
+  from `COMPLETED`.
+- Transitions move one adjacent stage, forward or back (ADR-021), along
+  `OPEN → UNDER_REVIEW → IN_PROGRESS → RESOLVED`. Moving back also notifies the owner. A
   status change updates `updatedAt`. A same-status request returns the unchanged ticket and creates
   no notification.
 - `RESOLVED → COMPLETED` is reserved for the ticket owner's confirmation or an automatic
@@ -112,7 +114,8 @@ bash scripts/smoke.sh
 
 - Always: resolve identity and role from the server session, scope every notification query by
   session user, keep React escaping, and version schema changes.
-- Ask first: email or push delivery, SSE or WebSockets, notifications for replies or assignment,
+- Ask first: email or push delivery, SSE or WebSockets, notifications for replies (assignment
+  notifications were added by ADR-022),
   and status history beyond the notification rows.
 - Never: expose a creator's identity on anonymous tickets, allow anonymous status changes, or
   accept a client-supplied recipient or actor.

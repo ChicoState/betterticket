@@ -102,7 +102,7 @@ The `/tickets` page has **All Tickets** and **Popular** tabs. All Tickets keeps 
 
 ## Ticket progress
 
-Ticket detail pages show the current public status, a five-stage progress timeline, and the ticket's last-updated time. New tickets start `OPEN` and the approved forward-only lifecycle is `OPEN` → `UNDER_REVIEW` → `IN_PROGRESS` → `RESOLVED` → `COMPLETED`. Authenticated users with the existing `TECHNICIAN` role can advance any ticket one adjacent stage at a time through `PATCH /api/tickets/:ticketId/status` with `{"status":"UNDER_REVIEW"}`. Regular users and anonymous visitors cannot change status, and technicians stop at `RESOLVED`; `COMPLETED` is reserved for the ticket owner's confirmation in a later issue #8 slice. See [the feature spec](docs/specs/ticket-progress.md), [ADR-007](docs/decisions/007-technician-status-updates.md), and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
+Ticket detail pages show the current public status, a five-stage progress timeline, and the ticket's last-updated time. New tickets start `OPEN` and the approved lifecycle is `OPEN` → `UNDER_REVIEW` → `IN_PROGRESS` → `RESOLVED` → `COMPLETED`. Authenticated users with the existing `TECHNICIAN` role can move any ticket one adjacent stage forward or back through `PATCH /api/tickets/:ticketId/status` with `{"status":"UNDER_REVIEW"}`; a completed ticket cannot be moved back ([ADR-021](docs/decisions/021-technician-step-back.md)). Regular users and anonymous visitors cannot change status, and technicians stop at `RESOLVED`; `COMPLETED` is reserved for the ticket owner's confirmation in a later issue #8 slice. See [the feature spec](docs/specs/ticket-progress.md), [ADR-007](docs/decisions/007-technician-status-updates.md), and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
 
 ## Ticket priority
 
@@ -110,7 +110,7 @@ Ticket creators choose `LOW`, `MEDIUM`, or `HIGH` priority, defaulting to `MEDIU
 
 ## Ticket status notifications
 
-Each technician status change notifies the signed-in user who created the ticket, including anonymous posts, whose notifications stay private. Signed-in users see a notification button in the header with an unread count. The browser polls `GET /api/notifications` every 30 seconds and when the window regains focus, and opening the pane calls `POST /api/notifications/read`. See [the feature spec](docs/specs/ticket-status-notifications.md) and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
+Each technician status change notifies the signed-in user who created the ticket, including anonymous posts, whose notifications stay private. Changing a ticket's assignee notifies the newly assigned technician and the technician it was taken from, except whoever made the change; these are in-app only ([ADR-022](docs/decisions/022-assignment-notifications.md)). Signed-in users see a notification button in the header with an unread count. The browser polls `GET /api/notifications` every 30 seconds and when the window regains focus, and opening the pane calls `POST /api/notifications/read`. See [the feature spec](docs/specs/ticket-status-notifications.md) and [ADR-010](docs/decisions/010-technician-status-updates-and-owner-notifications.md).
 
 ## My ticket updates
 
@@ -149,6 +149,8 @@ docker compose --profile tools run --rm toolchain pnpm user:create
 The command requests a name, username, password, and either the `USER` or `TECHNICIAN` role. It hashes the password and never accepts credentials as command-line arguments. Do not commit provisioned credentials.
 
 `POST /api/sessions` logs a user in and sets an HttpOnly session cookie; `DELETE /api/sessions/current` logs the user out. An authenticated technician can call `PATCH /api/tickets/:ticketId/assignment` with `{"assignedTechnicianId":"<technician UUID>"}` to assign or reassign a ticket, or with `{"assignedTechnicianId":null}` to unassign it. The selected user must also be a technician, and assignment never changes ticket status.
+
+In the web app, every ticket shows who it is assigned to, both in the list and on its detail page. A signed-in technician can change the assignee from the ticket detail page, either by choosing any IT team member or with "Assign to me". The page gets the list of technicians from `GET /api/technicians`, which only technicians can call and which returns just each technician's id and name. Ticket responses include `assignedTechnicianName`. See [the assignment UI spec](docs/specs/ticket-assignment-ui.md) and [ADR-020](docs/decisions/020-ticket-assignment-ui.md).
 
 See [the technician-assignment spec](docs/specs/technician-assignment.md) and [ADR-003](docs/decisions/003-session-authentication-and-technician-assignment.md) for the complete MVP scope and security decisions.
 

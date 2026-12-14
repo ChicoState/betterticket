@@ -19,7 +19,8 @@ const authRepository: AuthRepository = {
   findUserBySession: async (token) => (token === "user-session" ? user : null),
   deleteSession: vi.fn(),
   createUser: vi.fn(),
-  setUserRole: vi.fn()
+  setUserRole: vi.fn(),
+  listTechnicians: vi.fn()
 };
 
 const ticketRepository: TicketRepository = {
@@ -44,10 +45,22 @@ const storedNotification: NotificationRecord = {
   id: "5d4c1f0e-6f0a-4a57-9d0b-3a0b6a1f2c11",
   ticketId: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
   ticketTitle: "Printer offline",
+  type: "STATUS_CHANGE",
   previousStatus: "UNDER_REVIEW",
   newStatus: "IN_PROGRESS",
   createdAt: new Date("2026-10-19T18:00:00.000Z"),
   readAt: null
+};
+
+const storedAssignment: NotificationRecord = {
+  id: "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
+  ticketId: "cc04d84c-9aee-4d35-8af3-999d861aaed6",
+  ticketTitle: "Printer offline",
+  type: "ASSIGNED",
+  previousStatus: null,
+  newStatus: null,
+  createdAt: new Date("2026-10-19T19:00:00.000Z"),
+  readAt: new Date("2026-10-19T19:30:00.000Z")
 };
 
 const unusedSettingsRepository: SettingsRepository = {
@@ -68,9 +81,10 @@ describe("notification routes", () => {
 
   function buildNotificationApp() {
     const notificationRepository = {
-      listRecent: vi
-        .fn<NotificationRepository["listRecent"]>()
-        .mockResolvedValue({ notifications: [storedNotification], unreadCount: 3 }),
+      listRecent: vi.fn<NotificationRepository["listRecent"]>().mockResolvedValue({
+        notifications: [storedAssignment, storedNotification],
+        unreadCount: 3
+      }),
       markAllRead: vi.fn<NotificationRepository["markAllRead"]>().mockResolvedValue()
     };
     const app = buildApp({
@@ -114,6 +128,11 @@ describe("notification routes", () => {
     expect(notificationRepository.listRecent).toHaveBeenCalledWith(user.id, 20);
     expect(response.json()).toEqual({
       notifications: [
+        {
+          ...storedAssignment,
+          createdAt: "2026-10-19T19:00:00.000Z",
+          readAt: "2026-10-19T19:30:00.000Z"
+        },
         {
           ...storedNotification,
           createdAt: "2026-10-19T18:00:00.000Z",
